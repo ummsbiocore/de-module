@@ -47,6 +47,7 @@ output:
  path "DE_reports/outputs/*_all_deseq2_results.tsv"  ,emit:g_24_outputFile21_g_33 
 
 container 'quay.io/viascientific/de_module:2.0.0'
+stageOutMode 'copy'
 
 when:
 run_DESeq2 == 'yes'
@@ -201,7 +202,7 @@ ${highlighted_genes_arg} --include-volcano-highlighted ${include_volcano_highlig
 ${excluded_events_arg} \
 --threads ${threads}
 
-normalize.R --groups ${groups_file} --counts ${counts} --input-prefix inputs/ --min-counts-per-event ${min_count} --min-samples-per-event ${min_samples} --min-counts-per-sample ${min_counts_per_sample} ${excluded_events_arg} --transformation ${transformation}
+#normalize.R --groups ${groups_file} --counts ${counts} --input-prefix inputs/ --min-counts-per-event ${min_count} --min-samples-per-event ${min_samples} --min-counts-per-sample ${min_counts_per_sample} ${excluded_events_arg} --transformation ${transformation}
 
 mkdir DE_reports
 mv *.Rmd DE_reports
