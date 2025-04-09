@@ -200,7 +200,7 @@ prepare_DESeq2.py \
 --convert-names ${convert_names} --count-file-names ${count_file_names} --converted-names ${converted_name} --org-db ${orgDB} --num-labeled ${num_labeled} \
 ${highlighted_genes_arg} --include-volcano-highlighted ${include_volcano_highlighted} --include-ma-highlighted ${include_ma_highlighted} \
 ${excluded_events_arg} \
---threads ${threads}
+--threads 1
 
 #normalize.R --groups ${groups_file} --counts ${counts} --input-prefix inputs/ --min-counts-per-event ${min_count} --min-samples-per-event ${min_samples} --min-counts-per-sample ${min_counts_per_sample} ${excluded_events_arg} --transformation ${transformation}
 
