@@ -46,7 +46,7 @@ output:
  val "_des"  ,emit:g_24_postfix10_g_33 
  path "DE_reports/outputs/*_all_deseq2_results.tsv"  ,emit:g_24_outputFile21_g_33 
 
-container 'quay.io/viascientific/de_module:2.0.0'
+container 'quay.io/viascientific/de_module:2.1.0'
 stageOutMode 'copy'
 
 when:
@@ -200,9 +200,7 @@ prepare_DESeq2.py \
 --convert-names ${convert_names} --count-file-names ${count_file_names} --converted-names ${converted_name} --org-db ${orgDB} --num-labeled ${num_labeled} \
 ${highlighted_genes_arg} --include-volcano-highlighted ${include_volcano_highlighted} --include-ma-highlighted ${include_ma_highlighted} \
 ${excluded_events_arg} \
---threads 1
-
-#normalize.R --groups ${groups_file} --counts ${counts} --input-prefix inputs/ --min-counts-per-event ${min_count} --min-samples-per-event ${min_samples} --min-counts-per-sample ${min_counts_per_sample} ${excluded_events_arg} --transformation ${transformation}
+--threads ${task.cpus}
 
 mkdir DE_reports
 mv *.Rmd DE_reports
