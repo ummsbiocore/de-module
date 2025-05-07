@@ -13,12 +13,12 @@ if (!params.run_gsea_LimmaVoom){params.run_gsea_LimmaVoom = ""}
 ch_empty_file_1 = file("$baseDir/.emptyfiles/NO_FILE_1", hidden:true)
 ch_empty_file_2 = file("$baseDir/.emptyfiles/NO_FILE_2", hidden:true)
 
-g_1_0_g_42 = file(params.counts, type: 'any')
 g_1_0_g_24 = file(params.counts, type: 'any')
-g_2_1_g_42 = params.groups_file && file(params.groups_file, type: 'any').exists() ? file(params.groups_file, type: 'any') : ch_empty_file_1
+g_1_0_g_42 = file(params.counts, type: 'any')
 g_2_1_g_24 = params.groups_file && file(params.groups_file, type: 'any').exists() ? file(params.groups_file, type: 'any') : ch_empty_file_1
-g_3_2_g_42 = params.compare_file && file(params.compare_file, type: 'any').exists() ? file(params.compare_file, type: 'any') : ch_empty_file_2
+g_2_1_g_42 = params.groups_file && file(params.groups_file, type: 'any').exists() ? file(params.groups_file, type: 'any') : ch_empty_file_1
 g_3_2_g_24 = params.compare_file && file(params.compare_file, type: 'any').exists() ? file(params.compare_file, type: 'any') : ch_empty_file_2
+g_3_2_g_42 = params.compare_file && file(params.compare_file, type: 'any').exists() ? file(params.compare_file, type: 'any') : ch_empty_file_2
 Channel.value(params.run_DESeq2).set{g_11_3_g_24}
 Channel.value(params.run_limmaVoom).set{g_22_3_g_42}
 Channel.value(params.run_gsea_DESeq2).set{g_28_2_g_33}
@@ -46,8 +46,7 @@ output:
  val "_des"  ,emit:g_24_postfix10_g_33 
  path "DE_reports/outputs/*_all_deseq2_results.tsv"  ,emit:g_24_outputFile21_g_33 
 
-container 'quay.io/viascientific/de_module:2.1.0'
-stageOutMode 'copy'
+container 'quay.io/viascientific/de_module:4.0'
 
 when:
 run_DESeq2 == 'yes'
@@ -200,7 +199,7 @@ prepare_DESeq2.py \
 --convert-names ${convert_names} --count-file-names ${count_file_names} --converted-names ${converted_name} --org-db ${orgDB} --num-labeled ${num_labeled} \
 ${highlighted_genes_arg} --include-volcano-highlighted ${include_volcano_highlighted} --include-ma-highlighted ${include_ma_highlighted} \
 ${excluded_events_arg} \
---threads ${task.cpus}
+--threads ${threads}
 
 mkdir DE_reports
 mv *.Rmd DE_reports

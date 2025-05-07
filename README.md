@@ -24,11 +24,11 @@
   
    | controls | treats | names | 
 	 
-  * An optional fourth column is allowed called **design**. This will override the design that is used for individual comparisons. Multi-factor designs (such as ~ batch + group) are supported. In this example the differential expression will be compared based on the groups after accounting for batch. Interactions (such as ~batch + group + batch:group) are not currently supported.
+  * An optional fourth column is allowed called **grouping_column**. This will override the column from the group file that is used for comparisons. This value will also override the design formula such that it becomes "~*grouping_column*". More complicated design formulas are not supported when using the optional fourth column.
   * The values in treats and controls columns must exist in the **group** column (or corresponding column if using optional 4th column) from the groups file.
   * The names column will control the prefix of output files.
   * The controls column will be used as the denominator in DE calculations.
-  * The **names** column cannot contain characters that are forbidden in file names (spaces, %) and values must be unique.
+  * The **names** column cannot contain characters that are forbidden in file names (spaces, %)
 
 #### **Input Mode**
 
@@ -84,11 +84,11 @@ You want to compare two conditions (treatment and control) with three replicates
 
 </td><td>
 
- | **controls** | **treats** | **names**         | **design**  |
+ | **controls** | **treats** | **names**         | **grouping_column**  |
  |--------------|------------|---------------|-----------------------|
  | ctrl                 | treat            | treat_v_ctrl     |                                       |
- | ctrl                 | treat            | treat_v_ctrl     | ~group                           |
- | Day1               | Day2           | Day2_v_Day1 |  ~batch                           |
+ | ctrl                 | treat            | treat_v_ctrl     | group                            |
+ | Day1               | Day2           | Day2_v_Day1 |  batch                            |
 **Note:** In row 1 there is an empty string under **column**
 <br><br><br><br><br><br><br><br>
 
