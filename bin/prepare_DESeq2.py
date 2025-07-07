@@ -18,11 +18,10 @@ def main(args):
 			download_orgdb(args.org)
 	
 		p = Pool(args.threads)
-		p.map(process_comparison, ((comparison[0], comparison[1], comparison[2], comparison[3], highlighted, args) for comparison in comparisons))
+		p.map(process_comparison, ((comparison[0], comparison[1], comparison[2], comparison[3], comparison[4], highlighted, args) for comparison in comparisons))
 		p.close()
 		p.join()
 
-		normalization_report(args)
 		write_params(args)
 
 	else:
@@ -35,10 +34,10 @@ def validate_files(args):
 
 	warnings.extend(check_filenames([args.counts, args.groups, args.comparisons]))
 	comparisons = check_comparison_file(args.comparisons, errors)
-	samples, groups = check_group_file(args.groups, errors)
+	samples, groups = check_group_file(args.groups, errors, args)
 
 	for comparison in comparisons:
-		treat, control, name, column = comparison
+		treat, control, name, column, design = comparison
 		
 		if column not in groups.keys():
 			errors.append('\tError: %s from comparison file not a column in groups file.' % (column))
@@ -137,7 +136,7 @@ def check_count_file(count_infile, exclude_column, errors):
 	
 	return data_columns		
 		
-def check_group_file(group_infile, errors):
+def check_group_file(group_infile, errors, args):
 
 	with open(group_infile) as infile:
 		dialect = csv.Sniffer().sniff(infile.readline(), delimiters=',\t')
@@ -152,6 +151,21 @@ def check_group_file(group_infile, errors):
 
 		if 'sample_name' not in header:
 			sys.exit('Error: "sample_name" must be a column in %s\n%s' % (group_infile, '\n'.join(errors)))
+
+		if args.pca_color != '' and args.pca_color.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Color is not a column in %s" % (args.pca_color, group_infile))
+		if args.pca_shape != '' and args.pca_shape.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Shape is not a column in %s" % (args.pca_shape, group_infile))
+		if args.pca_fill != '' and args.pca_fill.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Fill is not a column in %s" % (args.pca_fill, group_infile))
+		if args.pca_transparency != '' and args.pca_transparency.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Transparency is not a column in %s" % (args.pca_transparency, group_infile))
+		if args.pca_label != '' and args.pca_label.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Label is not a column in %s" % (args.pca_label, group_infile))
+		if args.include_batch_correction == 'TRUE' and args.batch_correction_column != '' and args.batch_correction_column.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> Batch Correction Options -> Correction column is not a column in %s" % (args.batch_correction_column, group_infile))
+		if args.include_batch_correction == 'TRUE' and args.batch_correction_group_column != '' and args.batch_correction_group_column.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> Batch Correction Options -> Biological variation column is not a column in %s" % (args.batch_correction_group_column, group_infile))
 
 		samples = set()
 		groups = defaultdict(set)
@@ -207,22 +221,36 @@ def check_comparison_file(comparison_infile, errors):
 		if problem:
 			sys.exit('\n'.join(errors))
 
-		if 'grouping_column' in header:
-			grouping_column = header.index('grouping_column')
+		if 'design' in header:
+			design_column = header.index('design')
+
+		names = set()
 
 		for line in reader:
 
 			if len(line) == 3:
-				comparisons.append((line[treats_column], line[controls_column], line[names_column], 'group'))
+				comparisons.append((line[treats_column], line[controls_column], line[names_column], 'group', None))
+
+				if line[names_column] in names:
+					sys.exit('\tError: Names column must have unique entries. %s exists twice.' % (line[names_column]))
+				names.add(line[names_column])
+
 			elif len(line) == 4:
 
-				if 'grouping_column' not in header:
-					sys.exit('\tError: When using four column approach, "grouping_column" must exist in %s' % (comparison_infile))
+				if 'design' not in header:
+					sys.exit('\tError: When using four column approach, "design" must exist in %s' % (comparison_infile))
 
-				if line[grouping_column] == '':
-					comparisons.append((line[treats_column], line[controls_column], line[names_column], 'group'))
+				if line[design_column] == '':
+					comparisons.append((line[treats_column], line[controls_column], line[names_column], 'group', None))
 				else:
-					comparisons.append((line[treats_column], line[controls_column], line[names_column], line[grouping_column]))
+					grouping_column = line[design_column].replace('~', '').split('+')[-1].strip()
+					design = '+'.join([i.strip() for i in line[design_column].replace('~', '').split('+')])
+					comparisons.append((line[treats_column], line[controls_column], line[names_column], grouping_column, design))
+				
+				if line[names_column] in names:
+					sys.exit('\tError: Names column must have unique entries. %s exists twice.' % (line[names_column]))
+				names.add(line[names_column])
+
 			else:
 				error_message = '\tError: Incorrect number of columns in comparison file. 3 or 4 required. %d columns in this line: \n\t\t%s' % (len(line), '\n'.join(line))
 				sys.exit(error_message)
@@ -239,9 +267,7 @@ def read_comparisons(comparison_infile):
 		reader = csv.reader(infile, dialect)
 		header = next(reader)
 		
-
 		header = [i.replace('\ufeff', '').lower() for i in header]
-
 
 		control_column = header.index('controls')
 		treats_column = header.index('treats')
@@ -250,13 +276,15 @@ def read_comparisons(comparison_infile):
 		for line in reader:
 
 			if len(line) == 3:
-				comparisons.append((line[treats_column], line[control_column], line[names_column], 'group'))
+				comparisons.append((line[treats_column], line[control_column], line[names_column], 'group', None))
 			else:
-				grouping_column = header.index('grouping_column')
-				if line[grouping_column] == '':
-					comparisons.append((line[treats_column], line[control_column], line[names_column], 'group'))
+				design_column = header.index('design')
+				if line[design_column] == '':
+					comparisons.append((line[treats_column], line[control_column], line[names_column], 'group', None))
 				else:
-					comparisons.append((line[treats_column], line[control_column], line[names_column], line[grouping_column]))
+					grouping_column = line[design_column].replace('~', '').split('+')[-1].strip()
+					design = '+'.join([i.strip() for i in line[design_column].replace('~', '').split('+')])
+					comparisons.append((line[treats_column], line[control_column], line[names_column], grouping_column, design))
 		
 		return comparisons
 
@@ -286,14 +314,14 @@ def read_groups(group_infile, column):
 
 def process_comparison(parameters):
 
-	treatment, control, name, column, highlighted, args = parameters
+	treatment, control, name, column, local_design, highlighted, args = parameters
 
 	groups = read_groups(args.groups, column)
 
-	if args.design.replace('~', '') != column:
-		design = '~%s' % column
+	if local_design == None:
+		design = '+'.join([i.strip() for i in args.design.replace('~', '').split('+')])
 	else:
-		design = args.design
+		design = local_design
 
 	build_report(groups, design, treatment, control, name, column, highlighted, args, '')
 	
@@ -939,8 +967,8 @@ def read_counts(groups, treatment, control, args, excluded_events):
 	control_chunks = chunk_list(["'%s'" % sample for sample in groups[control]], 10)
 
 	# Join the chunks with line breaks after every 10 entries
-	treatments = ',\n'.join([', '.join(chunk) for chunk in treatment_chunks])
-	controls = ',\n'.join([', '.join(chunk) for chunk in control_chunks])
+	treatments = ',\n\t'.join([', '.join(chunk) for chunk in treatment_chunks])
+	controls = ',\n\t'.join([', '.join(chunk) for chunk in control_chunks])
 
 	return(dedent(
 	'''
@@ -973,7 +1001,7 @@ def filter_counts(args):
 
 	return(dedent(
 	'''
-	```{{r, filter, echo=FALSE}}
+	```{{r, filter, echo=FALSE, results='asis'}}
 	filter_type = '{}'
 
 	all_counts_filtered = filter_counts(all_counts, min_counts_per_event, min_samples_per_event)
@@ -982,6 +1010,11 @@ def filter_counts(args):
 	  selected_counts_filtered = filter_counts(selected_counts, min_counts_per_event, min_samples_per_event) %>% as.matrix()
 	}} else {{
 	  selected_counts_filtered = as.data.frame(all_counts_filtered) %>% select(all_of(good_treatments), all_of(good_controls)) %>% as.matrix()
+	}}
+
+	if (nrow(all_counts_filtered) == 0 | nrow(selected_counts_filtered) == 0) {{
+	  cat("ERROR - There are no events that pass the filtration criteria.")
+	  knitr::knit_exit()
 	}}
 	```'''.format(args.filter_type)))
 
@@ -1079,11 +1112,12 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 	'''
 	```{{r, DESeq_info, eval=include_deseq2, echo=FALSE, results='asis'}}
 	cat('## DESeq Analysis {{ .tabset .tabset-pills }}\\n')
-	cat('The goal of Differential gene expression analysis is to find genes or transcripts whose difference in expression, when accounting for the variance within condition, is higher than expected by chance.')
+	cat('The goal of Differential gene expression analysis is to find genes or transcripts whose difference in expression, when accounting for the variance within condition, is higher than expected by chance.\\n\\n')
+	cat('Design Formula: ~{}')
 	```
 
 	```{{r, run_DESeq, eval=include_deseq2, include=include_deseq2, warning=FALSE, message=FALSE}}
-	design = {}
+	design = ~{}
 	fitType = "{}"
 	padj_significance_cutoff = {}
 	fc_significance_cutoff = {}
@@ -1136,7 +1170,7 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 	}}
 
 	deseq_results_table(post_res, apply_shrinkage, feature_type, '{}')
-	```'''.format(design, args.fitType, args.padj_significance_cutoff, args.fc_significance_cutoff, args.padj_floor, args.fc_ceiling, args.num_labeled, args.input_mode, treatment, control, highlighted, column, column, args.use_bc_in_DE, column, column, column, args.shrinkage_type, column, args.convert_names, args.count_file_names, args.converted_names, args.org, args.input_prefix, args.counts, name)))
+	```'''.format(design,design, args.fitType, args.padj_significance_cutoff, args.fc_significance_cutoff, args.padj_floor, args.fc_ceiling, args.num_labeled, args.input_mode, treatment, control, highlighted, column, column, args.use_bc_in_DE, column, column, column, args.shrinkage_type, column, args.convert_names, args.count_file_names, args.converted_names, args.org, args.input_prefix, args.counts, name)))
 
 def ma_plot():
 	return(dedent(
@@ -1263,105 +1297,11 @@ def session_info():
 	return(dedent(
 	'''
 	```{r, session_info, echo=FALSE, results='asis'}
-	cat('## Session Info\\n')
+	cat('## Session Info {.tabset .tabset-pills} \\n')
+	cat('### Hide\\n')
+	cat('### Show\\n')
 	sessionInfo()
 	```'''))
-
-def normalization_report(args):
-	output = []
-	output.append(print_header("Normalization Report"))
-	output.append(build_normalization_report(args))
-	write_output("Normalization_Report", output)
-	run_markdown("Normalization_Report")
-
-def build_normalization_report(args):
-
-	return(dedent(
-	'''
-	```{{r, report, echo=FALSE}}
-	library(dplyr)
-	library(tidyr)
-	library(DESeq2)
-	
-	read_metadata = function(metadata_file) {{
-	  metadata = read.delim(metadata_file, header=TRUE)
-	  if (length(metadata) < 2) {{
-	    metadata = read.delim(metadata_file, sep=',', header=TRUE)
-	  }}
-	  return(metadata)
-	}}
-	
-	read_counts = function(count_file, samples, excluded_events) {{
-	
-	  counts = read.delim(count_file, check.names=FALSE)
-	  if (length(counts) < 2) {{
-	    counts = read.delim(count_file, check.names=FALSE, sep=',')
-	  }}
-	
-	  counts = counts %>%
-	           select(feature=1, all_of(samples)) %>%
-	           filter(!(feature %in% excluded_events)) %>%
-	           tibble::column_to_rownames('feature')
-	  counts = as.matrix(counts)
-	  mode(counts) = 'integer'
-	  return(counts)
-	}}
-	
-	check_samples = function(all_counts, total_count_min) {{
-	  bad_samples = (data.frame(Counts=colSums(all_counts)) %>% tibble::rownames_to_column('Sample') %>% filter(Counts < total_count_min))$Sample
-	  return(bad_samples)
-	}}
-	
-	sample_filter = function(all_counts, bad_samples) {{
-	  x = as.data.frame(all_counts) %>% select(-all_of(bad_samples))
-	  return(as.matrix(x))
-	}}
-	
-	filter_counts = function(input, min_counts_per_event, min_samples_per_event) {{
-	  keep = rowSums(input >= min_counts_per_event) >= min_samples_per_event
-	  return(input[keep,])
-	}}
-	
-	run_pca = function(input, retx=TRUE, center=TRUE, scale=TRUE, transformation='Default', write_transform=FALSE) {{
-	  if (transformation == 'None') {{
-	    keep = subset(input, apply(input, 1, var, na.rm = TRUE) >  0)
-	    return(prcomp(t(keep), retx = retx, center = center, scale. = scale))
-	  }} else if (transformation == 'vst' | (transformation == 'Default' & ncol(input) > 50)) {{
-	    transformed = vst(input)
-	    if(write_transform) {{
-	      write.table(as.data.frame(transformed) %>% tibble::rownames_to_column("feature"), file='outputs/transformed_counts_vst.tsv', quote=FALSE, sep='	', row.names=FALSE)
-	    }}
-	    return(prcomp(t(transformed), retx = retx, center = center, scale. = FALSE))
-	  }} else {{
-	    transformed = rlog(input)
-	    if(write_transform) {{
-	      write.table(as.data.frame(transformed) %>% tibble::rownames_to_column("feature"), file='outputs/transformed_counts_rlog.tsv', quote=FALSE, sep='	', row.names=FALSE)
-	    }}
-	    return(prcomp(t(transformed), retx = retx, center = center, scale. = FALSE))
-	  }}
-	}}
-	
-	excluded_events = c({})
-	all_metadata = read_metadata("{}{}")
-	all_counts = read_counts("{}{}", all_metadata$sample_name, excluded_events)
-
-	min_counts_per_sample = {}
-	min_counts_per_event = {}
-	min_samples_per_event = {}
-	
-	transformation = '{}'
-	
-	bad_samples = check_samples(all_counts, min_counts_per_sample)
-	all_counts = sample_filter(all_counts, bad_samples)
-	all_counts_filtered = filter_counts(all_counts, min_counts_per_event, min_samples_per_event)
-	
-	pca = run_pca(all_counts_filtered, transformation = transformation, write_transform=TRUE)
-	norm_dds = DESeqDataSetFromMatrix(countData = all_counts_filtered, colData = all_metadata, design = ~group)	
-	norm = assay(normTransform(norm_dds))
-	write.table(as.data.frame(norm) %>% tibble::rownames_to_column("feature"), file="outputs/normalized_feature_counts.tsv", sep='\\t', quote=FALSE, row.names = FALSE)
-	write.table(as.data.frame(t(scale(t(norm)))) %>% tibble::rownames_to_column("feature"), file="outputs/expression_z_scores.tsv", sep='\\t', quote=FALSE, row.names=FALSE)
-	sessionInfo()
-	```'''.format(','.join('"%s"' % (i) for i in args.excluded_events), args.input_prefix, args.groups, args.input_prefix, args.counts, args.min_counts_per_sample, args.min_counts_per_event, args.min_samples_per_event, args.transformation)))
 
 def write_output(name, output):
 
