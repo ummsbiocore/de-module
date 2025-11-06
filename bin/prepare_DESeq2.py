@@ -541,7 +541,7 @@ def print_functions():
 	
 	add_alias = function(df, add_alias=TRUE, fromType='ENSEMBL', toType='SYMBOL', org='org.Hs.eg.db') {
 	  if (add_alias) {
-	    mapped_names <- data.frame(bitr(df$feature, fromType=fromType, toType=toType, OrgDb='org.Hs.eg.db'))
+	    mapped_names <- data.frame(bitr(df$feature, fromType=fromType, toType=toType, OrgDb=org))
 	  
 	    unique_from = mapped_names %>% 
 	                  group_by(!!sym(fromType)) %>% 
@@ -582,7 +582,7 @@ def print_functions():
 	}
 	
 	post_processing = function(deseq_res, padj_significance_cutoff, fc_significance_cutoff, num_labeled, highlighted, add_alias=TRUE, fromType='ENSEMBL', toType='SYMBOL', org='org.Hs.eg.db', apply_shrinkage=FALSE) {
-	  post = add_alias(deseq_res, add_alias=add_alias, fromType=fromType, toType=toType, org='org.Hs.eg.db')
+	  post = add_alias(deseq_res, add_alias=add_alias, fromType=fromType, toType=toType, org=org)
 	  post = add_highlights(post, highlighted)
 	  post = call_significance(post, padj_significance_cutoff, fc_significance_cutoff, padj_floor, fc_ceiling, num_labeled, apply_shrinkage)
 	  return(post)
