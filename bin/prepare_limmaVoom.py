@@ -11,6 +11,7 @@ def main(args):
 
 		validate_files(args)
 	
+		write_params(args)
 		comparisons = read_comparisons(args.comparisons)
 		highlighted = ', '.join(["'%s'" % i for i in args.highlighted_genes])
 	
@@ -21,8 +22,6 @@ def main(args):
 		p.map(process_comparison, ((comparison[0], comparison[1], comparison[2], comparison[3], highlighted, args) for comparison in comparisons))
 		p.close()
 		p.join()
-
-		write_params(args)
 
 	else:
 		print("Skipped")
@@ -158,10 +157,6 @@ def check_group_file(group_infile, errors):
 	with open(group_infile) as infile:
 		header = infile.readline().replace('\ufeff', '').rstrip().split(sep)
 
-		header_check = [i.lower() for i in header]
-		if 'sample_name' not in header:
-			sys.exit('Error: "sample_name" must be a column in %s\n%s' % (group_infile, '\n'.join(errors)))
-
 		column_key = {}
 		for i, column in enumerate(header):
 			column_key[i] = column
@@ -175,7 +170,6 @@ def check_group_file(group_infile, errors):
 
 	return samples, groups
 
-
 def check_comparison_file(comparison_infile, errors):
 
 	comparisons = []
@@ -186,70 +180,31 @@ def check_comparison_file(comparison_infile, errors):
 		sep = ','
 
 	with open(comparison_infile) as infile:
-		header = infile.readline().replace('\ufeff', '').rstrip().split(sep)
-		header = [i.lower() for i in header]
-		problem = False
-
-		if 'controls' in header:
-			controls_column = header.index('controls')
-		else:
-			errors.append('\tError: Cannot find "controls" column in %s' % comparison_infile)
-			problem = True
-
-		if 'treats' in header:
-			treats_column = header.index('treats')
-		else:
-			errors.append('\tError: Cannot find "treats" column in %s' % comparison_infile)
-			problem = True
-
-		if 'names' in header:
-			names_column = header.index('names')
-		else:
-			errors.append('\tError: Cannot find "names" column in %s' % comparison_infile)
-			problem = True
-
-		if problem:
-			sys.exit('\n'.join(errors))
-
-		if 'grouping_column' in header:
-			grouping_column = header.index('grouping_column')
-
+		infile.readline()
 		for line in infile:
 			cur = line.rstrip('\n').split(sep)
 
 			if len(cur) == 3:
-				comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], 'group'))
+				comparisons.append((cur[1], cur[0], cur[2], 'group'))
 			elif len(cur) == 4:
-
-				if 'grouping_column' not in header:
-					sys.exit('\tError: When using four column approach, "grouping_column" must exist in %s' % (comparison_infile))
-
-				if cur[grouping_column] == '':
-					comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], 'group'))
+				if cur[3] == '':
+					comparisons.append((cur[1], cur[0], cur[2], 'group'))
 				else:
-					comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], cur[grouping_column]))
+					comparisons.append((cur[1], cur[0], cur[2], cur[3]))
 			else:
 				error_message = '\tError: Incorrect number of columns in comparison file. 3 or 4 required. %d columns in this line: \n\t\t%s' % (len(cur), line)
 				sys.exit(error_message)
-	
 	return(comparisons)
 
 def read_comparisons(comparison_infile):
 
 	comparisons = []
 
-	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip('\n').split('\t')
+	header = open(comparison_infile).readline().rstrip('\n').split('\t')
 	if len(header) > 1:
 		sep = '\t'
 	else:
 		sep = ','
-
-	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip().split(sep)
-	header = [i.lower() for i in header]
-
-	control_column = header.index('controls')
-	treats_column = header.index('treats')
-	names_column = header.index('names')
 
 	with open(comparison_infile) as infile:
 		infile.readline()
@@ -257,13 +212,12 @@ def read_comparisons(comparison_infile):
 			cur = line.rstrip('\n').split(sep)
 
 			if len(cur) == 3:
-				comparisons.append((cur[treats_column], cur[control_column], cur[names_column], 'group'))
+				comparisons.append((cur[1], cur[0], cur[2], 'group'))
 			else:
-				grouping_column = header.index('grouping_column')
-				if cur[grouping_column] == '':
-					comparisons.append((cur[treats_column], cur[control_column], cur[names_column], 'group'))
+				if cur[3] == '':
+					comparisons.append((cur[1], cur[0], cur[2], 'group'))
 				else:
-					comparisons.append((cur[treats_column], cur[control_column], cur[names_column], cur[grouping_column]))
+					comparisons.append((cur[1], cur[0], cur[2], cur[3]))
 	
 	return comparisons
 
@@ -322,7 +276,7 @@ def build_report(groups, treatment, control, name, column, highlighted, args, ex
 	output.append(ma_plot())
 	output.append(heatmap())
 	output.append(write_tables(name))
-	output.append(write_warnings(name))
+	output.append(write_warnings())
 	output.append(session_info())
 	write_output(name, output)
 	run_markdown(name)
@@ -1100,30 +1054,27 @@ def write_tables(name):
 	}}
 	```'''.format(name)))
 
-def write_warnings(name):
+def write_warnings():
 
 	return(dedent(
 	'''
-	```{{r, write_warnings, echo=FALSE}}
-	
-	prefix = '{}'
-
-	if (length(bad_samples) > 0) {{
+	```{r, write_warnings, echo=FALSE}
+	if (length(bad_samples) > 0) {
 	  fail_pca = paste("WARNING -", bad_samples, "is not included in PCA because it has less than", min_counts_per_sample, "counts.", sep=' ')
-	}} else {{
+	} else {
 	  fail_pca = NULL
-	}}
+	}
 
-	if (length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {{
+	if (length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {
 	  fail_DE = paste("WARNING -", c(setdiff(treatments, good_treatments), setdiff(controls, good_controls)), "is not included in DE because it has less than", min_counts_per_sample, "counts.", sep=' ')
-	}} else {{
+	} else {
 	  fail_DE = NULL
-	}}
+	}
 	
-	if (length(bad_samples) > 0 | length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {{
+	if (length(bad_samples) > 0 | length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {
 	  writeLines(c(fail_pca, fail_DE), paste0("outputs/", prefix, "_warning_log.txt"))
-	}}
-	```'''.format(name)))
+	}
+	```'''))
 
 def session_info():
 
@@ -1136,7 +1087,7 @@ def session_info():
 
 def write_output(name, output):
 
-	with open('%s_lv.Rmd' % (name), 'w') as out:
+	with open('%s.Rmd' % (name), 'w') as out:
 		out.write('\n'.join(output)) 
 
 def write_params(args):
@@ -1160,7 +1111,7 @@ def download_orgdb(org):
 
 def run_markdown(name):
 	
-	cmd = "Rscript -e 'rmarkdown::render(\"%s_lv.Rmd\", \"html_document\")'" % (name)
+	cmd = "Rscript -e 'rmarkdown::render(\"%s.Rmd\", \"html_document\")'" % (name)
 	proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
 	(out, err) = proc.communicate()
 	print('%s:' % name)
