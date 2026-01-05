@@ -11,7 +11,6 @@ def main(args):
 
 		validate_files(args)
 	
-		write_params(args)
 		comparisons = read_comparisons(args.comparisons)
 		highlighted = ', '.join(["'%s'" % i for i in args.highlighted_genes])
 	
@@ -23,6 +22,9 @@ def main(args):
 		p.close()
 		p.join()
 
+		normalization_report(args)
+		write_params(args)
+
 	else:
 		print("Skipped")
 
@@ -32,7 +34,6 @@ def validate_files(args):
 	errors = []
 
 	warnings.extend(check_filenames([args.counts, args.groups, args.comparisons]))
-	
 	comparisons = check_comparison_file(args.comparisons, errors)
 	samples, groups = check_group_file(args.groups, errors)
 
@@ -157,6 +158,10 @@ def check_group_file(group_infile, errors):
 	with open(group_infile) as infile:
 		header = infile.readline().replace('\ufeff', '').rstrip().split(sep)
 
+		header_check = [i.lower() for i in header]
+		if 'sample_name' not in header:
+			sys.exit('Error: "sample_name" must be a column in %s\n%s' % (group_infile, '\n'.join(errors)))
+
 		column_key = {}
 		for i, column in enumerate(header):
 			column_key[i] = column
@@ -180,31 +185,70 @@ def check_comparison_file(comparison_infile, errors):
 		sep = ','
 
 	with open(comparison_infile) as infile:
-		infile.readline()
+		header = infile.readline().replace('\ufeff', '').rstrip().split(sep)
+		header = [i.lower() for i in header]
+		problem = False
+
+		if 'controls' in header:
+			controls_column = header.index('controls')
+		else:
+			errors.append('\tError: Cannot find "controls" column in %s' % comparison_infile)
+			problem = True
+
+		if 'treats' in header:
+			treats_column = header.index('treats')
+		else:
+			errors.append('\tError: Cannot find "treats" column in %s' % comparison_infile)
+			problem = True
+
+		if 'names' in header:
+			names_column = header.index('names')
+		else:
+			errors.append('\tError: Cannot find "names" column in %s' % comparison_infile)
+			problem = True
+
+		if problem:
+			sys.exit('\n'.join(errors))
+
+		if 'grouping_column' in header:
+			grouping_column = header.index('grouping_column')
+
 		for line in infile:
 			cur = line.rstrip('\n').split(sep)
 
 			if len(cur) == 3:
-				comparisons.append((cur[1], cur[0], cur[2], 'group'))
+				comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], 'group'))
 			elif len(cur) == 4:
-				if cur[3] == '':
-					comparisons.append((cur[1], cur[0], cur[2], 'group'))
+
+				if 'grouping_column' not in header:
+					sys.exit('\tError: When using four column approach, "grouping_column" must exist in %s' % (comparison_infile))
+
+				if cur[grouping_column] == '':
+					comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], 'group'))
 				else:
-					comparisons.append((cur[1], cur[0], cur[2], cur[3]))
+					comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], cur[grouping_column]))
 			else:
 				error_message = '\tError: Incorrect number of columns in comparison file. 3 or 4 required. %d columns in this line: \n\t\t%s' % (len(cur), line)
 				sys.exit(error_message)
+	
 	return(comparisons)
 
 def read_comparisons(comparison_infile):
 
 	comparisons = []
 
-	header = open(comparison_infile).readline().rstrip('\n').split('\t')
+	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip('\n').split('\t')
 	if len(header) > 1:
 		sep = '\t'
 	else:
 		sep = ','
+
+	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip().split(sep)
+	header = [i.lower() for i in header]
+
+	control_column = header.index('controls')
+	treats_column = header.index('treats')
+	names_column = header.index('names')
 
 	with open(comparison_infile) as infile:
 		infile.readline()
@@ -212,12 +256,13 @@ def read_comparisons(comparison_infile):
 			cur = line.rstrip('\n').split(sep)
 
 			if len(cur) == 3:
-				comparisons.append((cur[1], cur[0], cur[2], 'group'))
+				comparisons.append((cur[treats_column], cur[control_column], cur[names_column], 'group'))
 			else:
-				if cur[3] == '':
-					comparisons.append((cur[1], cur[0], cur[2], 'group'))
+				grouping_column = header.index('grouping_column')
+				if cur[grouping_column] == '':
+					comparisons.append((cur[treats_column], cur[control_column], cur[names_column], 'group'))
 				else:
-					comparisons.append((cur[1], cur[0], cur[2], cur[3]))
+					comparisons.append((cur[treats_column], cur[control_column], cur[names_column], cur[grouping_column]))
 	
 	return comparisons
 
@@ -225,13 +270,15 @@ def read_groups(metadata_infile, column):
 
 	groups = defaultdict(list)
 
-	header = open(metadata_infile).readline().rstrip('\n').split('\t')
+	header = open(metadata_infile).readline().replace('\ufeff', '').rstrip('\n').split('\t')
 	if len(header) > 1:
 		sep = '\t'
 	else:
 		sep = ','
 
-	header = open(metadata_infile).readline().rstrip('\n').split(sep)
+	header = open(metadata_infile).readline().replace('\ufeff', '').rstrip('\n').split(sep)
+	header_check = [i.lower() for i in header]
+	sample_name_column = header_check.index('sample_name')
 
 	if column in header:
 		index = header.index(column)
@@ -242,7 +289,7 @@ def read_groups(metadata_infile, column):
 		infile.readline()
 		for line in infile:
 			cur = line.rstrip('\n').split(sep)
-			groups[cur[index]].append(cur[0])
+			groups[cur[index]].append(cur[sample_name_column])
 
 	return groups
 
@@ -281,7 +328,7 @@ def build_report(groups, design, treatment, control, name, column, highlighted, 
 	output.append(ma_plot())
 	output.append(heatmap())
 	output.append(write_tables(name))
-	output.append(write_warnings())
+	output.append(write_warnings(name))
 	output.append(session_info())
 	write_output(name, output)
 	run_markdown(name)
@@ -325,9 +372,6 @@ def print_functions():
 	'''
 	```{r local_functions, include=FALSE}
 	# Load custom functions
-	reverselog = function() {
-	  trans_new("reverselog", function(x) -log10(x), function(x) 10^(-x), log_breaks(base = 10), domain = c(1e-1000, Inf))
-	}
 	
 	quiet <- function(x) { 
 	  sink(tempfile()) 
@@ -640,7 +684,7 @@ def print_functions():
 	      theme_classic() +
 	      theme(legend.position = 'none') +
 	      scale_x_continuous(name="Fold Change (log2)") +
-	      scale_y_continuous(trans=reverselog(), name='Significance', labels=trans_format('log10',math_format(10^.x))) +
+	      scale_y_continuous(trans=c("log10", "reverse"), name='Significance', labels=trans_format('log10',math_format(10^.x))) +
 	      scale_color_manual(values=colors) +
 	      scale_alpha_manual(values=alphas) +
 	      scale_size_manual(values=sizes) +
@@ -959,7 +1003,6 @@ def batch_correction(args):
 	                                  as.matrix()
 	```'''.format(args.batch_correction_normalization_algorithm, args.batch_correction_column, args.batch_correction_group_column)))
 
-
 def sample_info():
 
 	return(dedent(
@@ -991,7 +1034,6 @@ def count_distribution(column):
 	```'''.format(column)))
 
 def all2all():
-
 	return(dedent(
 	'''
 	```{r, reproducibility, eval=include_all2all, echo=FALSE, results='asis', warning=FALSE}
@@ -1018,7 +1060,7 @@ def run_pca(args):
 	  cat('#### Pre batch correction\\n')
 	}}
 	
-	pca = run_pca(all_counts_filtered, transformation = transformation, write_transform=TRUE)
+	pca = run_pca(all_counts_filtered, transformation = transformation, write_transform=FALSE)
 	print(pca_plot(pca, all_metadata, color_by='{}', shape_by='{}', fill_by='{}', alpha_by='{}', label_by='{}'))
 	print(scree_plot(pca))
 
@@ -1047,6 +1089,7 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 	padj_floor = {}
 	fc_ceiling = {}
 	num_labeled = {}
+	input_mode = '{}'
 	
 	treatment_name = '{}'
 	control_name = '{}'
@@ -1057,19 +1100,28 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 
 	use_batch_correction_in_DE = {}
 
-	if (include_batch_correction & use_batch_correction_in_DE) {{
-	  deseq_input = selected_counts_batch_corrected
+	if (include_batch_correction & use_batch_correction_in_DE & input_mode == 'All') {{
+	  deseq_count_input = all_counts_batch_corrected
+	  deseq_metadata_input = all_metadata
+	}} else if (include_batch_correction & use_batch_correction_in_DE & input_mode == 'Comparison-only') {{
+	  deseq_count_input = selected_counts_batch_corrected
+	  deseq_metadata_input = selected_metadata
+	}} else if (input_mode == 'All') {{
+	  deseq_count_input = all_counts_filtered
+	  deseq_metadata_input = all_metadata 
 	}} else {{
-	  deseq_input = selected_counts_filtered 
+	  deseq_count_input = selected_counts_filtered
+	  deseq_metadata_input = selected_metadata
 	}}
 
-	dds = DESeqDataSetFromMatrix(countData = deseq_input, colData = selected_metadata, design = design)
-	res <- DESeq(dds, fitType=fitType)
-	results = as.data.frame(results(res)) %>% mutate(padj = replace_na(padj, 1)) %>% tibble::rownames_to_column('feature')
+	dds = DESeqDataSetFromMatrix(countData = deseq_count_input, colData = deseq_metadata_input, design = design)
+	dds${} = relevel(dds${}, ref = control_name)
+	res = DESeq(dds, fitType=fitType)
+	results = as.data.frame(results(res, contrast=c('{}', treatment_name, control_name))) %>% mutate(padj = replace_na(padj, 1)) %>% tibble::rownames_to_column('feature')
 	
 	if (apply_shrinkage) {{
 	  shrinkage_type = "{}"
-	  shrink_results = as.data.frame(lfcShrink(res, coef=2, type=shrinkage_type)) %>%
+	  shrink_results = as.data.frame(lfcShrink(res, coef=paste('{}', treatment_name, "vs", control_name, sep='_'), type=shrinkage_type)) %>%
 	                   tibble::rownames_to_column('feature') %>%
 	                   select(feature, log2FoldChange_shrink=log2FoldChange, lfcSE_shrink=lfcSE)
 	  results = results %>% left_join(shrink_results, by='feature')
@@ -1083,7 +1135,7 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 	}}
 
 	deseq_results_table(post_res, apply_shrinkage, feature_type, '{}')
-	```'''.format(design, args.fitType, args.padj_significance_cutoff, args.fc_significance_cutoff, args.padj_floor, args.fc_ceiling, args.num_labeled, treatment, control, highlighted, column, column, args.use_bc_in_DE, args.shrinkage_type, args.convert_names, args.count_file_names, args.converted_names, args.org, args.input_prefix, args.counts, name)))
+	```'''.format(design, args.fitType, args.padj_significance_cutoff, args.fc_significance_cutoff, args.padj_floor, args.fc_ceiling, args.num_labeled, args.input_mode, treatment, control, highlighted, column, column, args.use_bc_in_DE, column, column, column, args.shrinkage_type, column, args.convert_names, args.count_file_names, args.converted_names, args.org, args.input_prefix, args.counts, name)))
 
 def ma_plot():
 	return(dedent(
@@ -1177,35 +1229,33 @@ def write_tables(name):
 	```{{r, echo=FALSE, write_tables}}	
 	if (include_deseq2) {{
 	  write_output(post_res, feature_type, '{}')
-	
-	  norm_dds = DESeqDataSetFromMatrix(countData = all_counts_filtered, colData = all_metadata, design = design)	
-	  norm_dds = DESeq(norm_dds, fitType=fitType)
-	  write.table(as.data.frame(assay(normTransform(norm_dds))) %>% tibble::rownames_to_column("feature"), file="outputs/normalized_feature_counts.tsv", sep='\t', quote=FALSE, row.names = FALSE)
-	  write.table(as.data.frame(t(scale(t(assay(normTransform(norm_dds)))))) %>% tibble::rownames_to_column("feature"), file="outputs/expression_z_scores.tsv", sep='\t', quote=FALSE, row.names=FALSE)
 	}}
 	```'''.format(name)))
 
-def write_warnings():
+def write_warnings(name):
 
 	return(dedent(
 	'''
-	```{r, write_warnings, echo=FALSE}
-	if (length(bad_samples) > 0) {
-	  fail_pca = paste("WARNING -", bad_samples, "is not included in PCA because it has less than", min_counts_per_sample, "counts.", sep=' ')
-	} else {
-	  fail_pca = NULL
-	}
-
-	if (length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {
-	  fail_DE = paste("WARNING -", c(setdiff(treatments, good_treatments), setdiff(controls, good_controls)), "is not included in DE because it has less than", min_counts_per_sample, "counts.", sep=' ')
-	} else {
-	  fail_DE = NULL
-	}
+	```{{r, write_warnings, echo=FALSE}}
 	
-	if (length(bad_samples) > 0 | length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {
+	prefix = '{}'
+
+	if (length(bad_samples) > 0) {{
+	  fail_pca = paste("WARNING -", bad_samples, "is not included in PCA because it has less than", min_counts_per_sample, "counts.", sep=' ')
+	}} else {{
+	  fail_pca = NULL
+	}}
+
+	if (length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {{
+	  fail_DE = paste("WARNING -", c(setdiff(treatments, good_treatments), setdiff(controls, good_controls)), "is not included in DE because it has less than", min_counts_per_sample, "counts.", sep=' ')
+	}} else {{
+	  fail_DE = NULL
+	}}
+	
+	if (length(bad_samples) > 0 | length(c(setdiff(treatments, good_treatments), setdiff(controls, good_controls))) > 0) {{
 	  writeLines(c(fail_pca, fail_DE), paste0("outputs/", prefix, "_warning_log.txt"))
-	}
-	```'''))
+	}}
+	```'''.format(name)))
 
 def session_info():
 
@@ -1216,9 +1266,105 @@ def session_info():
 	sessionInfo()
 	```'''))
 
+def normalization_report(args):
+	output = []
+	output.append(print_header("Normalization Report"))
+	output.append(build_normalization_report(args))
+	write_output("Normalization_Report", output)
+	run_markdown("Normalization_Report")
+
+def build_normalization_report(args):
+
+	return(dedent(
+	'''
+	```{{r, report, echo=FALSE}}
+	library(dplyr)
+	library(tidyr)
+	library(DESeq2)
+	
+	read_metadata = function(metadata_file) {{
+	  metadata = read.delim(metadata_file, header=TRUE)
+	  if (length(metadata) < 2) {{
+	    metadata = read.delim(metadata_file, sep=',', header=TRUE)
+	  }}
+	  return(metadata)
+	}}
+	
+	read_counts = function(count_file, samples, excluded_events) {{
+	
+	  counts = read.delim(count_file, check.names=FALSE)
+	  if (length(counts) < 2) {{
+	    counts = read.delim(count_file, check.names=FALSE, sep=',')
+	  }}
+	
+	  counts = counts %>%
+	           select(feature=1, all_of(samples)) %>%
+	           filter(!(feature %in% excluded_events)) %>%
+	           tibble::column_to_rownames('feature')
+	  counts = as.matrix(counts)
+	  mode(counts) = 'integer'
+	  return(counts)
+	}}
+	
+	check_samples = function(all_counts, total_count_min) {{
+	  bad_samples = (data.frame(Counts=colSums(all_counts)) %>% tibble::rownames_to_column('Sample') %>% filter(Counts < total_count_min))$Sample
+	  return(bad_samples)
+	}}
+	
+	sample_filter = function(all_counts, bad_samples) {{
+	  x = as.data.frame(all_counts) %>% select(-all_of(bad_samples))
+	  return(as.matrix(x))
+	}}
+	
+	filter_counts = function(input, min_counts_per_event, min_samples_per_event) {{
+	  keep = rowSums(input >= min_counts_per_event) >= min_samples_per_event
+	  return(input[keep,])
+	}}
+	
+	run_pca = function(input, retx=TRUE, center=TRUE, scale=TRUE, transformation='Default', write_transform=FALSE) {{
+	  if (transformation == 'None') {{
+	    keep = subset(input, apply(input, 1, var, na.rm = TRUE) >  0)
+	    return(prcomp(t(keep), retx = retx, center = center, scale. = scale))
+	  }} else if (transformation == 'vst' | (transformation == 'Default' & ncol(input) > 50)) {{
+	    transformed = vst(input)
+	    if(write_transform) {{
+	      write.table(as.data.frame(transformed) %>% tibble::rownames_to_column("feature"), file='outputs/transformed_counts_vst.tsv', quote=FALSE, sep='	', row.names=FALSE)
+	    }}
+	    return(prcomp(t(transformed), retx = retx, center = center, scale. = FALSE))
+	  }} else {{
+	    transformed = rlog(input)
+	    if(write_transform) {{
+	      write.table(as.data.frame(transformed) %>% tibble::rownames_to_column("feature"), file='outputs/transformed_counts_rlog.tsv', quote=FALSE, sep='	', row.names=FALSE)
+	    }}
+	    return(prcomp(t(transformed), retx = retx, center = center, scale. = FALSE))
+	  }}
+	}}
+	
+	excluded_events = c({})
+	all_metadata = read_metadata("{}{}")
+	all_counts = read_counts("{}{}", all_metadata$sample_name, excluded_events)
+
+	min_counts_per_sample = {}
+	min_counts_per_event = {}
+	min_samples_per_event = {}
+	
+	transformation = '{}'
+	
+	bad_samples = check_samples(all_counts, min_counts_per_sample)
+	all_counts = sample_filter(all_counts, bad_samples)
+	all_counts_filtered = filter_counts(all_counts, min_counts_per_event, min_samples_per_event)
+	
+	pca = run_pca(all_counts_filtered, transformation = transformation, write_transform=TRUE)
+	norm_dds = DESeqDataSetFromMatrix(countData = all_counts_filtered, colData = all_metadata, design = ~group)	
+	norm = assay(normTransform(norm_dds))
+	write.table(as.data.frame(norm) %>% tibble::rownames_to_column("feature"), file="outputs/normalized_feature_counts.tsv", sep='\\t', quote=FALSE, row.names = FALSE)
+	write.table(as.data.frame(t(scale(t(norm)))) %>% tibble::rownames_to_column("feature"), file="outputs/expression_z_scores.tsv", sep='\\t', quote=FALSE, row.names=FALSE)
+	sessionInfo()
+	```'''.format(','.join('"%s"' % (i) for i in args.excluded_events), args.input_prefix, args.groups, args.input_prefix, args.counts, args.min_counts_per_sample, args.min_counts_per_event, args.min_samples_per_event, args.transformation)))
+
 def write_output(name, output):
 
-	with open('%s.Rmd' % (name), 'w') as out:
+	with open('%s_des.Rmd' % (name), 'w') as out:
 		out.write('\n'.join(output)) 
 
 def write_params(args):
@@ -1242,7 +1388,7 @@ def download_orgdb(org):
 
 def run_markdown(name):
 
-	cmd = "Rscript -e 'rmarkdown::render(\"%s.Rmd\", \"html_document\")'" % (name)
+	cmd = "Rscript -e 'rmarkdown::render(\"%s_des.Rmd\", \"html_document\")'" % (name)
 	proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
 	(out, err) = proc.communicate()
 	print('%s:' % name)
@@ -1290,6 +1436,7 @@ def parseArguments():
 	deseq2.add_argument('--include-DESeq2', choices=["TRUE", "FALSE"], default='TRUE', help='Run DESeq2', metavar='', dest='include_DESeq2')
 	deseq2.add_argument('--design', type=str, default='~group', help='Design formula', metavar='', dest='design')
 	deseq2.add_argument('--fitType', choices=["parametric","local","mean","glmGamPoi"], default='parametric', help='fitType used during DESeq2 analysis.', metavar='', dest='fitType')
+	deseq2.add_argument('--input-mode', choices=["All", "Comparison-only"], default='All', help='Build DESeq object with all samlpes in group file or only samples from current comparison.', metavar='', dest='input_mode')
 	deseq2.add_argument('--apply-shrinkage', choices=["TRUE", "FALSE"], default='TRUE', help='Apply shrinkage to fold change after DESeq2', metavar='', dest='apply_shrinkage')
 	deseq2.add_argument('--use-batch-correction-in-DE', choices=["TRUE", "FALSE"], default='TRUE', help='Use batch corrected values in DESeq', metavar='', dest='use_bc_in_DE')
 	deseq2.add_argument('--shrinkage-type', choices=["apeglm","ashr","normal"], default='apeglm', help='Shinkage algorithm to use.', metavar='', dest='shrinkage_type')
