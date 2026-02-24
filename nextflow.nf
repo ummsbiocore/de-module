@@ -13,14 +13,14 @@ if (!params.run_gsea_LimmaVoom){params.run_gsea_LimmaVoom = ""}
 ch_empty_file_1 = file("$baseDir/.emptyfiles/NO_FILE_1", hidden:true)
 ch_empty_file_2 = file("$baseDir/.emptyfiles/NO_FILE_2", hidden:true)
 
-g_1_0_g_25 = file(params.counts, type: 'any')
+g_1_0_g_42 = file(params.counts, type: 'any')
 g_1_0_g_24 = file(params.counts, type: 'any')
-g_2_1_g_25 = params.groups_file && file(params.groups_file, type: 'any').exists() ? file(params.groups_file, type: 'any') : ch_empty_file_1
+g_2_1_g_42 = params.groups_file && file(params.groups_file, type: 'any').exists() ? file(params.groups_file, type: 'any') : ch_empty_file_1
 g_2_1_g_24 = params.groups_file && file(params.groups_file, type: 'any').exists() ? file(params.groups_file, type: 'any') : ch_empty_file_1
-g_3_2_g_25 = params.compare_file && file(params.compare_file, type: 'any').exists() ? file(params.compare_file, type: 'any') : ch_empty_file_2
+g_3_2_g_42 = params.compare_file && file(params.compare_file, type: 'any').exists() ? file(params.compare_file, type: 'any') : ch_empty_file_2
 g_3_2_g_24 = params.compare_file && file(params.compare_file, type: 'any').exists() ? file(params.compare_file, type: 'any') : ch_empty_file_2
 Channel.value(params.run_DESeq2).set{g_11_3_g_24}
-Channel.value(params.run_limmaVoom).set{g_22_3_g_25}
+Channel.value(params.run_limmaVoom).set{g_22_3_g_42}
 Channel.value(params.run_gsea_DESeq2).set{g_28_2_g_33}
 Channel.value(params.run_gsea_LimmaVoom).set{g_31_2_g_41}
 
@@ -46,7 +46,7 @@ output:
  val "_des"  ,emit:g_24_postfix10_g_33 
  path "DE_reports/outputs/*_all_deseq2_results.tsv"  ,emit:g_24_outputFile21_g_33 
 
-container 'quay.io/viascientific/de_module:4.0'
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/viascientific/de_module:2.1.0" }"
 stageOutMode 'copy'
 
 when:
@@ -71,6 +71,34 @@ if (listOfFiles.size() > 1){
 	}
 } else {
 	countsFile = counts
+}
+
+if (params.genome_build.startsWith("mousetest_")) {
+	orgDB = 'org.Mm.eg.db'
+} else if (params.genome_build.startsWith("human_")) {
+	orgDB = 'org.Hs.eg.db'
+} else if (params.genome_build.startsWith("mouse_")) {
+	orgDB = 'org.Mm.eg.db'
+} else if (params.genome_build.startsWith("rat_")) {
+	orgDB = 'org.Rn.eg.db'
+} else if (params.genome_build.startsWith("zebrafish_")) {
+	orgDB = 'org.Dr.eg.db'
+} else if (params.genome_build.startsWith("c_elegans_")) {
+	orgDB = 'org.Ce.eg.db'
+} else if (params.genome_build.startsWith("d_melanogaster_")) {
+	orgDB = 'org.Dm.eg.db'
+} else if (params.genome_build.startsWith("s_cerevisiae_")) {
+	orgDB = 'org.Sc.sgd.db'
+} else if (params.genome_build.startsWith("s_pombe_")) {
+	orgDB = 'NA'
+} else if (params.genome_build.startsWith("e_coli_")) {
+	orgDB = 'org.EcK12.eg.db'
+} else if (params.genome_build.startsWith("dog_")) {
+	orgDB = 'org.Cf.eg.db'
+} else if (params.genome_build == "custom"){
+	orgDB = 'NA'
+} else {
+	orgDB = 'NA'
 }
 
 include_distribution = params.Prepare_DESeq2.include_distribution
@@ -114,13 +142,12 @@ fc_ceiling = params.Prepare_DESeq2.fc_ceiling
 convert_names = params.Prepare_DESeq2.convert_names
 count_file_names = params.Prepare_DESeq2.count_file_names
 converted_name = params.Prepare_DESeq2.converted_name
-org_db = params.Prepare_DESeq2.org_db
 num_labeled = params.Prepare_DESeq2.num_labeled
 highlighted_genes = params.Prepare_DESeq2.highlighted_genes
 include_volcano_highlighted = params.Prepare_DESeq2.include_volcano_highlighted
 include_ma_highlighted = params.Prepare_DESeq2.include_ma_highlighted
 
-//* @style @condition:{convert_names="true", count_file_names, converted_name, org_db},{convert_names="false"},{include_batch_correction="true", batch_correction_column, batch_correction_group_column, batch_normalization_algorithm, use_batch_corrected_in_DE},{include_batch_correction="false"},{include_deseq2="true", design, fitType, apply_shrinkage, shrinkage_type, include_volcano, include_ma, include_heatmap, padj_significance_cutoff, fc_significance_cutoff, padj_floor, fc_ceiling, convert_names, count_file_names, converted_name, org_db, num_labeled, highlighted_genes},{include_deseq2="false"},{apply_shrinkage="true", shrinkage_type},{apply_shrinkage="false"},{include_pca="true", transformation, pca_color, pca_shape, pca_fill, pca_transparency, pca_label},{include_pca="false"} @multicolumn:{include_distribution, include_all2all, include_pca},{filter_type, min_count, min_samples, min_counts_per_sample},{include_batch_correction, batch_correction_column, batch_correction_group_column, batch_normalization_algorithm},{design, fitType, use_batch_corrected_in_DE, apply_shrinkage, shrinkage_type},{pca_color, pca_shape, pca_fill, pca_transparency, pca_label},{padj_significance_cutoff, fc_significance_cutoff, padj_floor, fc_ceiling},{convert_names, count_file_names, converted_name, org_db},{include_volcano, include_ma, include_heatmap}{include_volcano_highlighted,include_ma_highlighted} 
+//* @style @condition:{convert_names="true", count_file_names, converted_name},{convert_names="false"},{include_batch_correction="true", batch_correction_column, batch_correction_group_column, batch_normalization_algorithm, use_batch_corrected_in_DE},{include_batch_correction="false"},{include_deseq2="true", design, fitType, apply_shrinkage, shrinkage_type, include_volcano, include_ma, include_heatmap, padj_significance_cutoff, fc_significance_cutoff, padj_floor, fc_ceiling, convert_names, count_file_names, converted_name, num_labeled, highlighted_genes},{include_deseq2="false"},{apply_shrinkage="true", shrinkage_type},{apply_shrinkage="false"},{include_pca="true", transformation, pca_color, pca_shape, pca_fill, pca_transparency, pca_label},{include_pca="false"} @multicolumn:{include_distribution, include_all2all, include_pca},{filter_type, min_count, min_samples, min_counts_per_sample},{include_batch_correction, batch_correction_column, batch_correction_group_column, batch_normalization_algorithm},{design, fitType, use_batch_corrected_in_DE, apply_shrinkage, shrinkage_type},{pca_color, pca_shape, pca_fill, pca_transparency, pca_label},{padj_significance_cutoff, fc_significance_cutoff, padj_floor, fc_ceiling},{convert_names, count_file_names, converted_name},{include_volcano, include_ma, include_heatmap}{include_volcano_highlighted,include_ma_highlighted} 
 
 include_distribution = include_distribution == 'true' ? 'TRUE' : 'FALSE'
 include_all2all = include_all2all == 'true' ? 'TRUE' : 'FALSE'
@@ -170,10 +197,10 @@ prepare_DESeq2.py \
 --include-DESeq2 ${include_deseq2} --input-mode ${input_mode} --design '${design}' --fitType ${fitType} --use-batch-correction-in-DE ${use_batch_corrected_in_DE} --apply-shrinkage ${apply_shrinkage} --shrinkage-type ${shrinkage_type} \
 --include-volcano ${include_volcano} --include-ma ${include_ma} --include-heatmap ${include_heatmap} \
 --padj-significance-cutoff ${padj_significance_cutoff} --fc-significance-cutoff ${fc_significance_cutoff} --padj-floor ${padj_floor} --fc-ceiling ${fc_ceiling} \
---convert-names ${convert_names} --count-file-names ${count_file_names} --converted-names ${converted_name} --org-db ${org_db} --num-labeled ${num_labeled} \
+--convert-names ${convert_names} --count-file-names ${count_file_names} --converted-names ${converted_name} --org-db ${orgDB} --num-labeled ${num_labeled} \
 ${highlighted_genes_arg} --include-volcano-highlighted ${include_volcano_highlighted} --include-ma-highlighted ${include_ma_highlighted} \
 ${excluded_events_arg} \
---threads ${threads}
+--threads ${task.cpus}
 
 mkdir DE_reports
 mv *.Rmd DE_reports
@@ -182,6 +209,182 @@ mv inputs DE_reports/
 mv outputs DE_reports/
 """
 
+}
+
+//* autofill
+if ($HOSTNAME == "default"){
+    $CPU  = 5
+    $MEMORY = 30 
+}
+//* platform
+//* platform
+//* autofill
+
+process Prepare_GSEA_DESeq2 {
+
+input:
+ val postfix
+ path input
+ val run_GSEA
+
+output:
+ path "GSEA_reports"  ,emit:g_33_outputFile01_g_37 
+ path "GSEA"  ,emit:g_33_outputFile11 
+
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/gsea_module:2.0.0" : "quay.io/viascientific/gsea_module:2.0.0" }"
+
+
+// SET second output to "{GSEA,outputs}" when launched apps can reach parent directory
+
+when:
+run_GSEA == 'yes'
+
+script:
+
+if (postfix.equals(" ")) {
+	postfix = ''
+}
+
+event_column = params.Prepare_GSEA_DESeq2.event_column
+fold_change_column = params.Prepare_GSEA_DESeq2.fold_change_column
+
+if (params.genome_build.startsWith("human_")) {
+	species = 'human'
+} else if (params.genome_build.startsWith("mouse_")) {
+	species = 'mouse'
+} else {
+	species = 'NA'
+}
+
+local_species = params.Prepare_GSEA_DESeq2.local_species
+H = params.Prepare_GSEA_DESeq2.H
+C1 = params.Prepare_GSEA_DESeq2.C1
+C2 = params.Prepare_GSEA_DESeq2.C2
+C2_CGP = params.Prepare_GSEA_DESeq2.C2_CGP
+C2_CP = params.Prepare_GSEA_DESeq2.C2_CP
+C3_MIR = params.Prepare_GSEA_DESeq2.C3_MIR
+C3_TFT = params.Prepare_GSEA_DESeq2.C3_TFT
+C4 = params.Prepare_GSEA_DESeq2.C4
+C4_CGN = params.Prepare_GSEA_DESeq2.C4_CGN
+C4_CM = params.Prepare_GSEA_DESeq2.C4_CM
+C5 = params.Prepare_GSEA_DESeq2.C5
+C5_GO = params.Prepare_GSEA_DESeq2.C5_GO
+C5_GO_BP = params.Prepare_GSEA_DESeq2.C5_GO_BP
+C5_GO_CC = params.Prepare_GSEA_DESeq2.C5_GO_CC
+C5_GO_MF = params.Prepare_GSEA_DESeq2.C5_GO_MF
+C5_HPO = params.Prepare_GSEA_DESeq2.C5_HPO
+C6 = params.Prepare_GSEA_DESeq2.C6
+C7 = params.Prepare_GSEA_DESeq2.C7
+C8 = params.Prepare_GSEA_DESeq2.C8
+MH = params.Prepare_GSEA_DESeq2.MH
+M1 = params.Prepare_GSEA_DESeq2.M1
+M2 = params.Prepare_GSEA_DESeq2.M2
+M2_CGP = params.Prepare_GSEA_DESeq2.M2_CGP
+M2_CP = params.Prepare_GSEA_DESeq2.M2_CP
+M3_GTRD = params.Prepare_GSEA_DESeq2.M3_GTRD
+M3_miRDB = params.Prepare_GSEA_DESeq2.M3_miRDB
+M5 = params.Prepare_GSEA_DESeq2.M5
+M5_GO = params.Prepare_GSEA_DESeq2.M5_GO
+M5_GO_BP = params.Prepare_GSEA_DESeq2.M5_GO_BP
+M5_GO_CC = params.Prepare_GSEA_DESeq2.M5_GO_CC
+M5_GO_MF = params.Prepare_GSEA_DESeq2.M5_GO_MF
+M5_MPT = params.Prepare_GSEA_DESeq2.M5_MPT
+M8 = params.Prepare_GSEA_DESeq2.M8
+
+minSize = params.Prepare_GSEA_DESeq2.minSize
+maxSize = params.Prepare_GSEA_DESeq2.maxSize
+
+nes_significance_cutoff = params.Prepare_GSEA_DESeq2.nes_significance_cutoff
+padj_significance_cutoff = params.Prepare_GSEA_DESeq2.padj_significance_cutoff
+
+seed = params.Prepare_GSEA_DESeq2.seed
+
+//* @style @condition:{local_species="human",H,C1,C2,C2_CGP,C2_CP,C3_MIR,C3_TFT,C4,C4_CGN,C4_CM,C5,C5_GO,C5_GO_BP,C5_GO_CC,C5_GO_MF,C5_HPO,C6,C7,C8},{local_species="mouse",MH,M1,M2,M2_CGP,M2_CP,M3_GTRD,M3_miRDB,M5,M5_GO,M5_GO_BP,M5_GO_CC,M5_GO_MF,M5_MPT,M8} @multicolumn:{event_column, fold_change_column}, {gmt_list, minSize, maxSize},{H,C1,C2,C2_CGP}, {C2_CP,C3_MIR,C3_TFT,C4},{C4_CGN,C4_CM, C5,C5_GO},{C5_GO_BP,C5_GO_CC,C5_GO_MF,C5_HPO},{C6,C7,C8},{MH,M1,M2,M2_CGP},{M2_CP,M3_GTRD,M3_miRDB,M5},{M5_GO,M5_GO_BP,M5_GO_CC,M5_GO_MF},{M5_MPT,M8},{nes_significance_cutoff, padj_significance_cutoff}
+
+H        = H        == 'true' && species == 'human' ? ' h.all.v2023.2.Hs.symbols.gmt'    : ''
+C1       = C1       == 'true' && species == 'human' ? ' c1.all.v2023.2.Hs.symbols.gmt'   : ''
+C2       = C2       == 'true' && species == 'human' ? ' c2.all.v2023.2.Hs.symbols.gmt'   : ''
+C2_CGP   = C2_CGP   == 'true' && species == 'human' ? ' c2.cgp.v2023.2.Hs.symbols.gmt'   : ''
+C2_CP    = C2_CP    == 'true' && species == 'human' ? ' c2.cp.v2023.2.Hs.symbols.gmt'    : ''
+C3_MIR   = C3_MIR   == 'true' && species == 'human' ? ' c3.mir.v2023.2.Hs.symbols.gmt'   : ''
+C3_TFT   = C3_TFT   == 'true' && species == 'human' ? ' c3.tft.v2023.2.Hs.symbols.gmt'   : ''
+C4       = C4       == 'true' && species == 'human' ? ' c4.all.v2023.2.Hs.symbols.gmt'   : ''
+C4_CGN   = C4_CGN   == 'true' && species == 'human' ? ' c4.cgn.v2023.2.Hs.symbols.gmt'   : ''
+C4_CM    = C4_CM    == 'true' && species == 'human' ? ' c4.cm.v2023.2.Hs.symbols.gmt'    : ''
+C5       = C5       == 'true' && species == 'human' ? ' c5.all.v2023.2.Hs.symbols.gmt'   : ''
+C5_GO    = C5_GO    == 'true' && species == 'human' ? ' c5.go.v2023.2.Hs.symbols.gmt'    : ''
+C5_GO_BP = C5_GO_BP == 'true' && species == 'human' ? ' c5.go.bp.v2023.2.Hs.symbols.gmt' : ''
+C5_GO_CC = C5_GO_CC == 'true' && species == 'human' ? ' c5.go.cc.v2023.2.Hs.symbols.gmt' : ''
+C5_GO_MF = C5_GO_MF == 'true' && species == 'human' ? ' c5.go.mf.v2023.2.Hs.symbols.gmt' : ''
+C5_HPO   = C5_HPO   == 'true' && species == 'human' ? ' c5.hpo.v2023.2.Hs.symbols.gmt'   : ''
+C6       = C6       == 'true' && species == 'human' ? ' c6.all.v2023.2.Hs.symbols.gmt'   : ''
+C7       = C7       == 'true' && species == 'human' ? ' c7.all.v2023.2.Hs.symbols.gmt'   : ''
+C8       = C8       == 'true' && species == 'human' ? ' c8.all.v2023.2.Hs.symbols.gmt'   : ''
+MH       = MH       == 'true' && species == 'mouse' ? ' mh.all.v2023.2.Mm.symbols.gmt'   : ''    
+M1       = M1       == 'true' && species == 'mouse' ? ' m1.all.v2023.2.Mm.symbols.gmt'   : ''    
+M2       = M2       == 'true' && species == 'mouse' ? ' m2.all.v2023.2.Mm.symbols.gmt'   : ''    
+M2_CGP   = M2_CGP   == 'true' && species == 'mouse' ? ' m2.cgp.v2023.2.Mm.symbols.gmt'   : ''
+M2_CP    = M2_CP    == 'true' && species == 'mouse' ? ' m2.cp.v2023.2.Mm.symbols.gmt'    : '' 
+M3_GTRD  = M3_GTRD  == 'true' && species == 'mouse' ? ' m3.gtrd.v2023.2.Mm.symbols.gmt'  : ''
+M3_miRDB = M3_miRDB == 'true' && species == 'mouse' ? ' m3.mirdb.v2023.2.Mm.symbols.gmt' : ''
+M5       = M5       == 'true' && species == 'mouse' ? ' m5.all.v2023.2.Mm.symbols.gmt'   : ''    
+M5_GO    = M5_GO    == 'true' && species == 'mouse' ? ' m5.go.v2023.2.Mm.symbols.gmt'    : '' 
+M5_GO_BP = M5_GO_BP == 'true' && species == 'mouse' ? ' m5.go.bp.v2023.2.Mm.symbols.gmt' : ''
+M5_GO_CC = M5_GO_CC == 'true' && species == 'mouse' ? ' m5.go.cc.v2023.2.Mm.symbols.gmt' : ''
+M5_GO_MF = M5_GO_MF == 'true' && species == 'mouse' ? ' m5.go.mf.v2023.2.Mm.symbols.gmt' : ''
+M5_MPT   = M5_MPT   == 'true' && species == 'mouse' ? ' m5.mpt.v2023.2.Mm.symbols.gmt'   : ''
+M8       = M8       == 'true' && species == 'mouse' ? ' m8.all.v2023.2.Mm.symbols.gmt'   : ''
+
+gmt_list = H + C1 + C2 + C2_CGP + C2_CP + C3_MIR + C3_TFT + C4 + C4_CGN + C4_CM + C5 + C5_GO + C5_GO_BP + C5_GO_CC + C5_GO_MF + C5_HPO + C6 + C7 + C8 + MH + M1 + M2 + M2_CGP + M2_CP + M3_GTRD + M3_miRDB + M5 + M5_GO + M5_GO_BP + M5_GO_CC + M5_GO_MF + M5_MPT + M8
+
+if (gmt_list.equals("")){
+	gmt_list = 'h.all.v2023.2.Hs.symbols.gmt'
+}
+
+"""
+prepare_GSEA.py \
+--input ${input} --species ${species} --event-column ${event_column} --fold-change-column ${fold_change_column} \
+--GMT-key /data/gmt_key.txt --GMT-source /data --GMT-list ${gmt_list} --minSize ${minSize} --maxSize ${maxSize} \
+--NES ${nes_significance_cutoff} --pvalue ${padj_significance_cutoff} \
+--seed ${seed} --threads ${task.cpus} --postfix '_gsea${postfix}'
+
+cp -R outputs GSEA/
+
+mkdir GSEA_reports
+cp -R GSEA GSEA_reports/
+"""
+
+}
+
+//* autofill
+if ($HOSTNAME == "default"){
+    $CPU  = 1
+    $MEMORY = 4 
+}
+//* platform
+//* platform
+//* autofill
+
+process DESeq2_Analysis {
+
+publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /(.*.Rmd|.*.html|inputs|outputs|GSEA)$/) "DESeq2/$filename"}
+input:
+ path DE_reports
+ path GSEA_reports
+
+output:
+ path "{*.Rmd,*.html,inputs,outputs,GSEA}"  ,emit:g_37_outputDir00 
+
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/viascientific/de_module:2.1.0" }"
+
+script:
+"""
+mv DE_reports/* .
+
+if [ -d "GSEA_reports" ]; then
+    mv GSEA_reports/* .
+fi
+"""
 }
 
 //* autofill
@@ -202,11 +405,11 @@ input:
  val run_limmaVoom
 
 output:
- path "DE_reports"  ,emit:g_25_outputFile00_g_39 
- val "_lv"  ,emit:g_25_postfix10_g_41 
- path "DE_reports/outputs/*_all_limmaVoom_results.tsv"  ,emit:g_25_outputFile21_g_41 
+ path "DE_reports"  ,emit:g_42_outputFile00_g_39 
+ val "_lv"  ,emit:g_42_postfix10_g_41 
+ path "DE_reports/outputs/*_all_limmaVoom_results.tsv"  ,emit:g_42_outputFile21_g_41 
 
-container 'quay.io/viascientific/de_module:4.0'
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:4.0" : "quay.io/viascientific/de_module:4.0" }"
 
 when:
 run_limmaVoom == 'yes'
@@ -230,6 +433,34 @@ if (listOfFiles.size() > 1){
 	}
 } else {
 	countsFile = counts
+}
+
+if (params.genome_build.startsWith("mousetest_")) {
+	orgDB = 'org.Mm.eg.db'
+} else if (params.genome_build.startsWith("human_")) {
+	orgDB = 'org.Hs.eg.db'
+} else if (params.genome_build.startsWith("mouse_")) {
+	orgDB = 'org.Mm.eg.db'
+} else if (params.genome_build.startsWith("rat_")) {
+	orgDB = 'org.Rn.eg.db'
+} else if (params.genome_build.startsWith("zebrafish_")) {
+	orgDB = 'org.Dr.eg.db'
+} else if (params.genome_build.startsWith("c_elegans_")) {
+	orgDB = 'org.Ce.eg.db'
+} else if (params.genome_build.startsWith("d_melanogaster_")) {
+	orgDB = 'org.Dm.eg.db'
+} else if (params.genome_build.startsWith("s_cerevisiae_")) {
+	orgDB = 'org.Sc.sgd.db'
+} else if (params.genome_build.startsWith("s_pombe_")) {
+	orgDB = 'NA'
+} else if (params.genome_build.startsWith("e_coli_")) {
+	orgDB = 'org.EcK12.eg.db'
+} else if (params.genome_build.startsWith("dog_")) {
+	orgDB = 'org.Cf.eg.db'
+} else if (params.genome_build == "custom"){
+	orgDB = 'NA'
+} else {
+	orgDB = 'NA'
 }
 
 include_distribution = params.Prepare_LimmaVoom.include_distribution
@@ -332,7 +563,7 @@ prepare_limmaVoom.py \
 --use-batch-correction-in-DE ${use_batch_corrected_in_DE} --normalization-method ${normalization_method} ${TMM_args} ${upperquartile_args} \
 --include-volcano ${include_volcano} --include-ma ${include_ma} --include-heatmap ${include_heatmap} \
 --padj-significance-cutoff ${padj_significance_cutoff} --fc-significance-cutoff ${fc_significance_cutoff} --padj-floor ${padj_floor} --fc-ceiling ${fc_ceiling} \
---convert-names ${convert_names} --count-file-names ${count_file_names} --converted-names ${converted_name} --num-labeled ${num_labeled} \
+--convert-names ${convert_names} --count-file-names ${count_file_names} --org-db ${orgDB} --converted-names ${converted_name} --num-labeled ${num_labeled} \
 ${highlighted_genes_arg} --include-volcano-highlighted ${include_volcano_highlighted} --include-ma-highlighted ${include_ma_highlighted} \
 ${excluded_events_arg} \
 --threads ${threads}
@@ -355,182 +586,6 @@ if ($HOSTNAME == "default"){
 //* platform
 //* autofill
 
-process Prepare_GSEA_DESeq2 {
-
-input:
- val postfix
- path input
- val run_GSEA
-
-output:
- path "GSEA_reports"  ,emit:g_33_outputFile01_g_37 
- path "GSEA"  ,emit:g_33_outputFile11 
-
-container 'quay.io/viascientific/gsea_module:1.0.0'
-
-// SET second output to "{GSEA,outputs}" when launched apps can reach parent directory
-
-when:
-run_GSEA == 'yes'
-
-script:
-
-if (postfix.equals(" ")) {
-	postfix = ''
-}
-
-event_column = params.Prepare_GSEA_DESeq2.event_column
-fold_change_column = params.Prepare_GSEA_DESeq2.fold_change_column
-
-if (params.genome_build.startsWith("human_")) {
-	species = 'human'
-} else if (params.genome_build.startsWith("mouse_")) {
-	species = 'mouse'
-} else {
-	species = 'NA'
-}
-
-local_species = params.Prepare_GSEA_DESeq2.local_species
-H = params.Prepare_GSEA_DESeq2.H
-C1 = params.Prepare_GSEA_DESeq2.C1
-C2 = params.Prepare_GSEA_DESeq2.C2
-C2_CGP = params.Prepare_GSEA_DESeq2.C2_CGP
-C2_CP = params.Prepare_GSEA_DESeq2.C2_CP
-C3_MIR = params.Prepare_GSEA_DESeq2.C3_MIR
-C3_TFT = params.Prepare_GSEA_DESeq2.C3_TFT
-C4 = params.Prepare_GSEA_DESeq2.C4
-C4_CGN = params.Prepare_GSEA_DESeq2.C4_CGN
-C4_CM = params.Prepare_GSEA_DESeq2.C4_CM
-C5 = params.Prepare_GSEA_DESeq2.C5
-C5_GO = params.Prepare_GSEA_DESeq2.C5_GO
-C5_GO_BP = params.Prepare_GSEA_DESeq2.C5_GO_BP
-C5_GO_CC = params.Prepare_GSEA_DESeq2.C5_GO_CC
-C5_GO_MF = params.Prepare_GSEA_DESeq2.C5_GO_MF
-C5_HPO = params.Prepare_GSEA_DESeq2.C5_HPO
-C6 = params.Prepare_GSEA_DESeq2.C6
-C7 = params.Prepare_GSEA_DESeq2.C7
-C8 = params.Prepare_GSEA_DESeq2.C8
-MH = params.Prepare_GSEA_DESeq2.MH
-M1 = params.Prepare_GSEA_DESeq2.M1
-M2 = params.Prepare_GSEA_DESeq2.M2
-M2_CGP = params.Prepare_GSEA_DESeq2.M2_CGP
-M2_CP = params.Prepare_GSEA_DESeq2.M2_CP
-M3_GTRD = params.Prepare_GSEA_DESeq2.M3_GTRD
-M3_miRDB = params.Prepare_GSEA_DESeq2.M3_miRDB
-M5 = params.Prepare_GSEA_DESeq2.M5
-M5_GO = params.Prepare_GSEA_DESeq2.M5_GO
-M5_GO_BP = params.Prepare_GSEA_DESeq2.M5_GO_BP
-M5_GO_CC = params.Prepare_GSEA_DESeq2.M5_GO_CC
-M5_GO_MF = params.Prepare_GSEA_DESeq2.M5_GO_MF
-M5_MPT = params.Prepare_GSEA_DESeq2.M5_MPT
-M8 = params.Prepare_GSEA_DESeq2.M8
-
-minSize = params.Prepare_GSEA_DESeq2.minSize
-maxSize = params.Prepare_GSEA_DESeq2.maxSize
-
-nes_significance_cutoff = params.Prepare_GSEA_DESeq2.nes_significance_cutoff
-padj_significance_cutoff = params.Prepare_GSEA_DESeq2.padj_significance_cutoff
-
-seed = params.Prepare_GSEA_DESeq2.seed
-
-//* @style @condition:{local_species="human",H,C1,C2,C2_CGP,C2_CP,C3_MIR,C3_TFT,C4,C4_CGN,C4_CM,C5,C5_GO,C5_GO_BP,C5_GO_CC,C5_GO_MF,C5_HPO,C6,C7,C8},{local_species="mouse",MH,M1,M2,M2_CGP,M2_CP,M3_GTRD,M3_miRDB,M5,M5_GO,M5_GO_BP,M5_GO_CC,M5_GO_MF,M5_MPT,M8} @multicolumn:{event_column, fold_change_column}, {gmt_list, minSize, maxSize},{H,C1,C2,C2_CGP}, {C2_CP,C3_MIR,C3_TFT,C4},{C4_CGN,C4_CM, C5,C5_GO},{C5_GO_BP,C5_GO_CC,C5_GO_MF,C5_HPO},{C6,C7,C8},{MH,M1,M2,M2_CGP},{M2_CP,M3_GTRD,M3_miRDB,M5},{M5_GO,M5_GO_BP,M5_GO_CC,M5_GO_MF},{M5_MPT,M8},{nes_significance_cutoff, padj_significance_cutoff}
-
-H        = H        == 'true' && species == 'human' ? ' h.all.v2023.1.Hs.entrez.gmt'    : ''
-C1       = C1       == 'true' && species == 'human' ? ' c1.all.v2023.1.Hs.entrez.gmt'   : ''
-C2       = C2       == 'true' && species == 'human' ? ' c2.all.v2023.1.Hs.entrez.gmt'   : ''
-C2_CGP   = C2_CGP   == 'true' && species == 'human' ? ' c2.cgp.v2023.1.Hs.entrez.gmt'   : ''
-C2_CP    = C2_CP    == 'true' && species == 'human' ? ' c2.cp.v2023.1.Hs.entrez.gmt'    : ''
-C3_MIR   = C3_MIR   == 'true' && species == 'human' ? ' c3.mir.v2023.1.Hs.entrez.gmt'   : ''
-C3_TFT   = C3_TFT   == 'true' && species == 'human' ? ' c3.tft.v2023.1.Hs.entrez.gmt'   : ''
-C4       = C4       == 'true' && species == 'human' ? ' c4.all.v2023.1.Hs.entrez.gmt'   : ''
-C4_CGN   = C4_CGN   == 'true' && species == 'human' ? ' c4.cgn.v2023.1.Hs.entrez.gmt'   : ''
-C4_CM    = C4_CM    == 'true' && species == 'human' ? ' c4.cm.v2023.1.Hs.entrez.gmt'    : ''
-C5       = C5       == 'true' && species == 'human' ? ' c5.all.v2023.1.Hs.entrez.gmt'   : ''
-C5_GO    = C5_GO    == 'true' && species == 'human' ? ' c5.go.v2023.1.Hs.entrez.gmt'    : ''
-C5_GO_BP = C5_GO_BP == 'true' && species == 'human' ? ' c5.go.bp.v2023.1.Hs.entrez.gmt' : ''
-C5_GO_CC = C5_GO_CC == 'true' && species == 'human' ? ' c5.go.cc.v2023.1.Hs.entrez.gmt' : ''
-C5_GO_MF = C5_GO_MF == 'true' && species == 'human' ? ' c5.go.mf.v2023.1.Hs.entrez.gmt' : ''
-C5_HPO   = C5_HPO   == 'true' && species == 'human' ? ' c5.hpo.v2023.1.Hs.entrez.gmt'   : ''
-C6       = C6       == 'true' && species == 'human' ? ' c6.all.v2023.1.Hs.entrez.gmt'   : ''
-C7       = C7       == 'true' && species == 'human' ? ' c7.all.v2023.1.Hs.entrez.gmt'   : ''
-C8       = C8       == 'true' && species == 'human' ? ' c8.all.v2023.1.Hs.entrez.gmt'   : ''
-MH       = MH       == 'true' && species == 'mouse' ? ' mh.all.v2023.1.Mm.entrez.gmt'   : ''    
-M1       = M1       == 'true' && species == 'mouse' ? ' m1.all.v2023.1.Mm.entrez.gmt'   : ''    
-M2       = M2       == 'true' && species == 'mouse' ? ' m2.all.v2023.1.Mm.entrez.gmt'   : ''    
-M2_CGP   = M2_CGP   == 'true' && species == 'mouse' ? ' m2.cgp.v2023.1.Mm.entrez.gmt'   : ''
-M2_CP    = M2_CP    == 'true' && species == 'mouse' ? ' m2.cp.v2023.1.Mm.entrez.gmt'    : '' 
-M3_GTRD  = M3_GTRD  == 'true' && species == 'mouse' ? ' m3.gtrd.v2023.1.Mm.entrez.gmt'  : ''
-M3_miRDB = M3_miRDB == 'true' && species == 'mouse' ? ' m3.mirdb.v2023.1.Mm.entrez.gmt' : ''
-M5       = M5       == 'true' && species == 'mouse' ? ' m5.all.v2023.1.Mm.entrez.gmt'   : ''    
-M5_GO    = M5_GO    == 'true' && species == 'mouse' ? ' m5.go.v2023.1.Mm.entrez.gmt'    : '' 
-M5_GO_BP = M5_GO_BP == 'true' && species == 'mouse' ? ' m5.go.bp.v2023.1.Mm.entrez.gmt' : ''
-M5_GO_CC = M5_GO_CC == 'true' && species == 'mouse' ? ' m5.go.cc.v2023.1.Mm.entrez.gmt' : ''
-M5_GO_MF = M5_GO_MF == 'true' && species == 'mouse' ? ' m5.go.mf.v2023.1.Mm.entrez.gmt' : ''
-M5_MPT   = M5_MPT   == 'true' && species == 'mouse' ? ' m5.mpt.v2023.1.Mm.entrez.gmt'   : ''
-M8       = M8       == 'true' && species == 'mouse' ? ' m8.all.v2023.1.Mm.entrez.gmt'   : ''
-
-gmt_list = H + C1 + C2 + C2_CGP + C2_CP + C3_MIR + C3_TFT + C4 + C4_CGN + C4_CM + C5 + C5_GO + C5_GO_BP + C5_GO_CC + C5_GO_MF + C5_HPO + C6 + C7 + C8 + MH + M1 + M2 + M2_CGP + M2_CP + M3_GTRD + M3_miRDB + M5 + M5_GO + M5_GO_BP + M5_GO_CC + M5_GO_MF + M5_MPT + M8
-
-if (gmt_list.equals("")){
-	gmt_list = 'h.all.v2023.1.Hs.entrez.gmt'
-}
-
-"""
-prepare_GSEA.py \
---input ${input} --species ${species} --event-column ${event_column} --fold-change-column ${fold_change_column} \
---GMT-key /data/gmt_key.txt --GMT-source /data --GMT-list ${gmt_list} --minSize ${minSize} --maxSize ${maxSize} \
---NES ${nes_significance_cutoff} --pvalue ${padj_significance_cutoff} \
---seed ${seed} --threads ${task.cpus} --postfix '_gsea${postfix}'
-
-cp -R outputs GSEA/
-
-mkdir GSEA_reports
-cp -R GSEA GSEA_reports/
-"""
-
-}
-
-//* autofill
-if ($HOSTNAME == "default"){
-    $CPU  = 1
-    $MEMORY = 4 
-}
-//* platform
-//* platform
-//* autofill
-
-process DESeq2_Analysis {
-
-publishDir params.outdir, mode: 'copy', saveAs: {filename -> if (filename =~ /(.*.Rmd|.*.html|inputs|outputs|GSEA)$/) "DESeq2/$filename"}
-input:
- path DE_reports
- path GSEA_reports
-
-output:
- path "{*.Rmd,*.html,inputs,outputs,GSEA}"  ,emit:g_37_outputDir00 
-
-container 'quay.io/viascientific/de_module:2.1.0'
-
-script:
-
-"""
-mv DE_reports/* .
-
-if [ -d "GSEA_reports" ]; then
-    mv GSEA_reports/* .
-fi
-"""
-}
-
-//* autofill
-if ($HOSTNAME == "default"){
-    $CPU  = 5
-    $MEMORY = 30 
-}
-//* platform
-//* platform
-//* autofill
-
 process Prepare_GSEA_LimmaVoom {
 
 input:
@@ -542,7 +597,8 @@ output:
  path "GSEA_reports"  ,emit:g_41_outputFile01_g_39 
  path "GSEA"  ,emit:g_41_outputFile11 
 
-container 'quay.io/viascientific/gsea_module:1.0.0'
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/gsea_module:2.0.0" : "quay.io/viascientific/gsea_module:2.0.0" }"
+
 
 // SET second output to "{GSEA,outputs}" when launched apps can reach parent directory
 
@@ -611,44 +667,44 @@ seed = params.Prepare_GSEA_LimmaVoom.seed
 
 //* @style @condition:{local_species="human",H,C1,C2,C2_CGP,C2_CP,C3_MIR,C3_TFT,C4,C4_CGN,C4_CM,C5,C5_GO,C5_GO_BP,C5_GO_CC,C5_GO_MF,C5_HPO,C6,C7,C8},{local_species="mouse",MH,M1,M2,M2_CGP,M2_CP,M3_GTRD,M3_miRDB,M5,M5_GO,M5_GO_BP,M5_GO_CC,M5_GO_MF,M5_MPT,M8} @multicolumn:{event_column, fold_change_column}, {gmt_list, minSize, maxSize},{H,C1,C2,C2_CGP}, {C2_CP,C3_MIR,C3_TFT,C4},{C4_CGN,C4_CM, C5,C5_GO},{C5_GO_BP,C5_GO_CC,C5_GO_MF,C5_HPO},{C6,C7,C8},{MH,M1,M2,M2_CGP},{M2_CP,M3_GTRD,M3_miRDB,M5},{M5_GO,M5_GO_BP,M5_GO_CC,M5_GO_MF},{M5_MPT,M8},{nes_significance_cutoff, padj_significance_cutoff}
 
-H        = H        == 'true' && species == 'human' ? ' h.all.v2023.1.Hs.entrez.gmt'    : ''
-C1       = C1       == 'true' && species == 'human' ? ' c1.all.v2023.1.Hs.entrez.gmt'   : ''
-C2       = C2       == 'true' && species == 'human' ? ' c2.all.v2023.1.Hs.entrez.gmt'   : ''
-C2_CGP   = C2_CGP   == 'true' && species == 'human' ? ' c2.cgp.v2023.1.Hs.entrez.gmt'   : ''
-C2_CP    = C2_CP    == 'true' && species == 'human' ? ' c2.cp.v2023.1.Hs.entrez.gmt'    : ''
-C3_MIR   = C3_MIR   == 'true' && species == 'human' ? ' c3.mir.v2023.1.Hs.entrez.gmt'   : ''
-C3_TFT   = C3_TFT   == 'true' && species == 'human' ? ' c3.tft.v2023.1.Hs.entrez.gmt'   : ''
-C4       = C4       == 'true' && species == 'human' ? ' c4.all.v2023.1.Hs.entrez.gmt'   : ''
-C4_CGN   = C4_CGN   == 'true' && species == 'human' ? ' c4.cgn.v2023.1.Hs.entrez.gmt'   : ''
-C4_CM    = C4_CM    == 'true' && species == 'human' ? ' c4.cm.v2023.1.Hs.entrez.gmt'    : ''
-C5       = C5       == 'true' && species == 'human' ? ' c5.all.v2023.1.Hs.entrez.gmt'   : ''
-C5_GO    = C5_GO    == 'true' && species == 'human' ? ' c5.go.v2023.1.Hs.entrez.gmt'    : ''
-C5_GO_BP = C5_GO_BP == 'true' && species == 'human' ? ' c5.go.bp.v2023.1.Hs.entrez.gmt' : ''
-C5_GO_CC = C5_GO_CC == 'true' && species == 'human' ? ' c5.go.cc.v2023.1.Hs.entrez.gmt' : ''
-C5_GO_MF = C5_GO_MF == 'true' && species == 'human' ? ' c5.go.mf.v2023.1.Hs.entrez.gmt' : ''
-C5_HPO   = C5_HPO   == 'true' && species == 'human' ? ' c5.hpo.v2023.1.Hs.entrez.gmt'   : ''
-C6       = C6       == 'true' && species == 'human' ? ' c6.all.v2023.1.Hs.entrez.gmt'   : ''
-C7       = C7       == 'true' && species == 'human' ? ' c7.all.v2023.1.Hs.entrez.gmt'   : ''
-C8       = C8       == 'true' && species == 'human' ? ' c8.all.v2023.1.Hs.entrez.gmt'   : ''
-MH       = MH       == 'true' && species == 'mouse' ? ' mh.all.v2023.1.Mm.entrez.gmt'   : ''    
-M1       = M1       == 'true' && species == 'mouse' ? ' m1.all.v2023.1.Mm.entrez.gmt'   : ''    
-M2       = M2       == 'true' && species == 'mouse' ? ' m2.all.v2023.1.Mm.entrez.gmt'   : ''    
-M2_CGP   = M2_CGP   == 'true' && species == 'mouse' ? ' m2.cgp.v2023.1.Mm.entrez.gmt'   : ''
-M2_CP    = M2_CP    == 'true' && species == 'mouse' ? ' m2.cp.v2023.1.Mm.entrez.gmt'    : '' 
-M3_GTRD  = M3_GTRD  == 'true' && species == 'mouse' ? ' m3.gtrd.v2023.1.Mm.entrez.gmt'  : ''
-M3_miRDB = M3_miRDB == 'true' && species == 'mouse' ? ' m3.mirdb.v2023.1.Mm.entrez.gmt' : ''
-M5       = M5       == 'true' && species == 'mouse' ? ' m5.all.v2023.1.Mm.entrez.gmt'   : ''    
-M5_GO    = M5_GO    == 'true' && species == 'mouse' ? ' m5.go.v2023.1.Mm.entrez.gmt'    : '' 
-M5_GO_BP = M5_GO_BP == 'true' && species == 'mouse' ? ' m5.go.bp.v2023.1.Mm.entrez.gmt' : ''
-M5_GO_CC = M5_GO_CC == 'true' && species == 'mouse' ? ' m5.go.cc.v2023.1.Mm.entrez.gmt' : ''
-M5_GO_MF = M5_GO_MF == 'true' && species == 'mouse' ? ' m5.go.mf.v2023.1.Mm.entrez.gmt' : ''
-M5_MPT   = M5_MPT   == 'true' && species == 'mouse' ? ' m5.mpt.v2023.1.Mm.entrez.gmt'   : ''
-M8       = M8       == 'true' && species == 'mouse' ? ' m8.all.v2023.1.Mm.entrez.gmt'   : ''
+H        = H        == 'true' && species == 'human' ? ' h.all.v2023.2.Hs.symbols.gmt'    : ''
+C1       = C1       == 'true' && species == 'human' ? ' c1.all.v2023.2.Hs.symbols.gmt'   : ''
+C2       = C2       == 'true' && species == 'human' ? ' c2.all.v2023.2.Hs.symbols.gmt'   : ''
+C2_CGP   = C2_CGP   == 'true' && species == 'human' ? ' c2.cgp.v2023.2.Hs.symbols.gmt'   : ''
+C2_CP    = C2_CP    == 'true' && species == 'human' ? ' c2.cp.v2023.2.Hs.symbols.gmt'    : ''
+C3_MIR   = C3_MIR   == 'true' && species == 'human' ? ' c3.mir.v2023.2.Hs.symbols.gmt'   : ''
+C3_TFT   = C3_TFT   == 'true' && species == 'human' ? ' c3.tft.v2023.2.Hs.symbols.gmt'   : ''
+C4       = C4       == 'true' && species == 'human' ? ' c4.all.v2023.2.Hs.symbols.gmt'   : ''
+C4_CGN   = C4_CGN   == 'true' && species == 'human' ? ' c4.cgn.v2023.2.Hs.symbols.gmt'   : ''
+C4_CM    = C4_CM    == 'true' && species == 'human' ? ' c4.cm.v2023.2.Hs.symbols.gmt'    : ''
+C5       = C5       == 'true' && species == 'human' ? ' c5.all.v2023.2.Hs.symbols.gmt'   : ''
+C5_GO    = C5_GO    == 'true' && species == 'human' ? ' c5.go.v2023.2.Hs.symbols.gmt'    : ''
+C5_GO_BP = C5_GO_BP == 'true' && species == 'human' ? ' c5.go.bp.v2023.2.Hs.symbols.gmt' : ''
+C5_GO_CC = C5_GO_CC == 'true' && species == 'human' ? ' c5.go.cc.v2023.2.Hs.symbols.gmt' : ''
+C5_GO_MF = C5_GO_MF == 'true' && species == 'human' ? ' c5.go.mf.v2023.2.Hs.symbols.gmt' : ''
+C5_HPO   = C5_HPO   == 'true' && species == 'human' ? ' c5.hpo.v2023.2.Hs.symbols.gmt'   : ''
+C6       = C6       == 'true' && species == 'human' ? ' c6.all.v2023.2.Hs.symbols.gmt'   : ''
+C7       = C7       == 'true' && species == 'human' ? ' c7.all.v2023.2.Hs.symbols.gmt'   : ''
+C8       = C8       == 'true' && species == 'human' ? ' c8.all.v2023.2.Hs.symbols.gmt'   : ''
+MH       = MH       == 'true' && species == 'mouse' ? ' mh.all.v2023.2.Mm.symbols.gmt'   : ''    
+M1       = M1       == 'true' && species == 'mouse' ? ' m1.all.v2023.2.Mm.symbols.gmt'   : ''    
+M2       = M2       == 'true' && species == 'mouse' ? ' m2.all.v2023.2.Mm.symbols.gmt'   : ''    
+M2_CGP   = M2_CGP   == 'true' && species == 'mouse' ? ' m2.cgp.v2023.2.Mm.symbols.gmt'   : ''
+M2_CP    = M2_CP    == 'true' && species == 'mouse' ? ' m2.cp.v2023.2.Mm.symbols.gmt'    : '' 
+M3_GTRD  = M3_GTRD  == 'true' && species == 'mouse' ? ' m3.gtrd.v2023.2.Mm.symbols.gmt'  : ''
+M3_miRDB = M3_miRDB == 'true' && species == 'mouse' ? ' m3.mirdb.v2023.2.Mm.symbols.gmt' : ''
+M5       = M5       == 'true' && species == 'mouse' ? ' m5.all.v2023.2.Mm.symbols.gmt'   : ''    
+M5_GO    = M5_GO    == 'true' && species == 'mouse' ? ' m5.go.v2023.2.Mm.symbols.gmt'    : '' 
+M5_GO_BP = M5_GO_BP == 'true' && species == 'mouse' ? ' m5.go.bp.v2023.2.Mm.symbols.gmt' : ''
+M5_GO_CC = M5_GO_CC == 'true' && species == 'mouse' ? ' m5.go.cc.v2023.2.Mm.symbols.gmt' : ''
+M5_GO_MF = M5_GO_MF == 'true' && species == 'mouse' ? ' m5.go.mf.v2023.2.Mm.symbols.gmt' : ''
+M5_MPT   = M5_MPT   == 'true' && species == 'mouse' ? ' m5.mpt.v2023.2.Mm.symbols.gmt'   : ''
+M8       = M8       == 'true' && species == 'mouse' ? ' m8.all.v2023.2.Mm.symbols.gmt'   : ''
 
 gmt_list = H + C1 + C2 + C2_CGP + C2_CP + C3_MIR + C3_TFT + C4 + C4_CGN + C4_CM + C5 + C5_GO + C5_GO_BP + C5_GO_CC + C5_GO_MF + C5_HPO + C6 + C7 + C8 + MH + M1 + M2 + M2_CGP + M2_CP + M3_GTRD + M3_miRDB + M5 + M5_GO + M5_GO_BP + M5_GO_CC + M5_GO_MF + M5_MPT + M8
 
 if (gmt_list.equals("")){
-	gmt_list = 'h.all.v2023.1.Hs.entrez.gmt'
+	gmt_list = 'h.all.v2023.2.Hs.symbols.gmt'
 }
 
 """
@@ -685,10 +741,9 @@ input:
 output:
  path "{*.Rmd,*.html,inputs,outputs,GSEA}"  ,emit:g_39_outputDir00 
 
-container 'quay.io/viascientific/de_module:2.1.0'
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/viascientific/de_module:2.1.0" }"
 
 script:
-
 """
 mv DE_reports/* .
 
@@ -708,13 +763,6 @@ g_24_outputFile00_g_37 = Prepare_DESeq2.out.g_24_outputFile00_g_37
 g_24_postfix10_g_33 = Prepare_DESeq2.out.g_24_postfix10_g_33
 g_24_outputFile21_g_33 = Prepare_DESeq2.out.g_24_outputFile21_g_33
 
-
-
-Prepare_LimmaVoom(g_1_0_g_25,g_2_1_g_25,g_3_2_g_25,g_22_3_g_25)
-g_25_outputFile00_g_39 = Prepare_LimmaVoom.out.g_25_outputFile00_g_39
-g_25_postfix10_g_41 = Prepare_LimmaVoom.out.g_25_postfix10_g_41
-g_25_outputFile21_g_41 = Prepare_LimmaVoom.out.g_25_outputFile21_g_41
-
 g_24_postfix10_g_33= g_24_postfix10_g_33.ifEmpty("") 
 
 
@@ -728,17 +776,24 @@ g_33_outputFile01_g_37= g_33_outputFile01_g_37.ifEmpty(ch_empty_file_1)
 DESeq2_Analysis(g_24_outputFile00_g_37,g_33_outputFile01_g_37)
 g_37_outputDir00 = DESeq2_Analysis.out.g_37_outputDir00
 
-g_25_postfix10_g_41= g_25_postfix10_g_41.ifEmpty("") 
 
 
-Prepare_GSEA_LimmaVoom(g_25_postfix10_g_41,g_25_outputFile21_g_41,g_31_2_g_41)
+Prepare_LimmaVoom(g_1_0_g_42,g_2_1_g_42,g_3_2_g_42,g_22_3_g_42)
+g_42_outputFile00_g_39 = Prepare_LimmaVoom.out.g_42_outputFile00_g_39
+g_42_postfix10_g_41 = Prepare_LimmaVoom.out.g_42_postfix10_g_41
+g_42_outputFile21_g_41 = Prepare_LimmaVoom.out.g_42_outputFile21_g_41
+
+g_42_postfix10_g_41= g_42_postfix10_g_41.ifEmpty("") 
+
+
+Prepare_GSEA_LimmaVoom(g_42_postfix10_g_41,g_42_outputFile21_g_41,g_31_2_g_41)
 g_41_outputFile01_g_39 = Prepare_GSEA_LimmaVoom.out.g_41_outputFile01_g_39
 g_41_outputFile11 = Prepare_GSEA_LimmaVoom.out.g_41_outputFile11
 
 g_41_outputFile01_g_39= g_41_outputFile01_g_39.ifEmpty(ch_empty_file_1) 
 
 
-LimmaVoom_Analysis(g_25_outputFile00_g_39,g_41_outputFile01_g_39)
+LimmaVoom_Analysis(g_42_outputFile00_g_39,g_41_outputFile01_g_39)
 g_39_outputDir00 = LimmaVoom_Analysis.out.g_39_outputDir00
 
 

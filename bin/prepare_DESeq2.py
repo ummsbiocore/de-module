@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import sys, os, argparse, subprocess
+import sys, os, argparse, subprocess, csv
 from collections import defaultdict
 from textwrap import dedent
 from multiprocessing import Pool
@@ -18,11 +18,10 @@ def main(args):
 			download_orgdb(args.org)
 	
 		p = Pool(args.threads)
-		p.map(process_comparison, ((comparison[0], comparison[1], comparison[2], comparison[3], highlighted, args) for comparison in comparisons))
+		p.map(process_comparison, ((comparison[0], comparison[1], comparison[2], comparison[3], comparison[4], highlighted, args) for comparison in comparisons))
 		p.close()
 		p.join()
 
-		normalization_report(args)
 		write_params(args)
 
 	else:
@@ -35,10 +34,10 @@ def validate_files(args):
 
 	warnings.extend(check_filenames([args.counts, args.groups, args.comparisons]))
 	comparisons = check_comparison_file(args.comparisons, errors)
-	samples, groups = check_group_file(args.groups, errors)
+	samples, groups = check_group_file(args.groups, errors, args)
 
 	for comparison in comparisons:
-		treat, control, name, column = comparison
+		treat, control, name, column, design = comparison
 		
 		if column not in groups.keys():
 			errors.append('\tError: %s from comparison file not a column in groups file.' % (column))
@@ -74,23 +73,22 @@ def check_filenames(input_files):
 		
 	return(warnings)
 
-def check_count_file(count_file, exclude_column, errors):
+def check_count_file(count_infile, exclude_column, errors):
 
-	header = open(count_file).readline().rstrip().split('\t')
-	if len(header) > 1:
-		sep = '\t'
-	else:
-		header = open(count_file).readline().rstrip().split(',')
-		if len(header) > 1:
-			sep = ','
-		else:
-			error_message = "Error: Only one tab-delimited or comma-delimited column detected in %s. Is this file either tab-delimited or comma-delimited?" % (count_file)
+	with open(count_infile) as infile:
+		dialect = csv.Sniffer().sniff(infile.readline(), delimiters=',\t')
+		infile.seek(0)
+		reader = csv.reader(infile, dialect)
+		header = next(reader)
+
+		if len(header) <= 1:
+			error_message = "Error: Only one tab-delimited or comma-delimited column detected in %s. Is this file either tab-delimited or comma-delimited?" % (count_infile)
 			sys.exit(error_message)
+		
+		header = [i.replace('\ufeff', '') for i in header]
 
-	data_columns = set(header)
-
-	with open(count_file) as infile:
-		header = infile.readline().rstrip().split(sep)
+		data_columns = set(header)
+		
 		num_columns = len(header)
 		gene_column = 0
 
@@ -104,73 +102,82 @@ def check_count_file(count_file, exclude_column, errors):
 		num_non_integers = 0
 		wrong_length = set()
 		
-		for line in infile:
-			cur = line.rstrip().split(sep)
-			if len(cur) != num_columns:
-				wrong_length.add(cur[gene_column])
-			if cur[gene_column] in genes_encountered:
-				duplicate_gene_names.add(cur[gene_column])
-			genes_encountered.add(cur[gene_column])
+		for line in reader:
+			if len(line) != num_columns:
+				wrong_length.add(line[gene_column])
+			if line[gene_column] in genes_encountered:
+				duplicate_gene_names.add(line[gene_column])
+			genes_encountered.add(line[gene_column])
 
-			for i, element in enumerate(cur):
+			for i, element in enumerate(line):
 				if i != gene_column and i != exclude_column:
 					if element == '':
-						missing_values.add(cur[gene_column])
+						missing_values.add(line[gene_column])
 						num_missing_values += 1
 					elif element == 'NA':
-						na_values.add(cur[gene_column])
+						na_values.add(line[gene_column])
 						num_na_values += 1
 					else:
 						if not element.isdigit():
-							non_integers.add(cur[gene_column])
+							non_integers.add(line[gene_column])
 							num_non_integers += 1
 
 		if len(duplicate_gene_names) > 0:
-			errors.append("\tError: Duplicate gene names are not allowed in %s. %s duplicate(s) detected.\n\tExample duplicates: %s" % (count_file, len(duplicate_gene_names), ' '.join(list(duplicate_gene_names)[0:10])))
+			errors.append("\tError: Duplicate gene names are not allowed in %s. %s duplicate(s) detected.\n\tExample duplicates: %s" % (count_infile, len(duplicate_gene_names), ' '.join(list(duplicate_gene_names)[0:10])))
 
 		if len(wrong_length) > 0:
 			errors.append("\tError: Number of columns don't match header. %s issues(s) detected.\n\tExample Genes: %s" % (len(wrong_length), ' '.join(list(wrong_length)[0:10])))
 
 		if len(missing_values) > 0:
-			errors.append("\tError: Missing values are not allowed in %s. %s missing values(s) detected.\n\tExample Genes: %s" % (count_file, num_missing_values, ' '.join(list(missing_values)[0:10])))
+			errors.append("\tError: Missing values are not allowed in %s. %s missing values(s) detected.\n\tExample Genes: %s" % (count_infile, num_missing_values, ' '.join(list(missing_values)[0:10])))
 			
 		if len(na_values) > 0:
-			errors.append("\tError: NA are not allowed in %s. %s NA values(s) detected.\n\tExample Genes: %s" % (count_file, num_na_values, ' '.join(list(na_values)[0:10])))
+			errors.append("\tError: NA are not allowed in %s. %s NA values(s) detected.\n\tExample Genes: %s" % (count_infile, num_na_values, ' '.join(list(na_values)[0:10])))
 	
 	return data_columns		
 		
-def check_group_file(group_infile, errors):
+def check_group_file(group_infile, errors, args):
 
-	header = open(group_infile).readline().replace('\ufeff', '').rstrip().split('\t')
-	if len(header) > 1:
-		sep = '\t'
-	else:
-		header = open(group_infile).readline().replace('\ufeff', '').rstrip().split(',')
-		if len(header) > 1:
-			sep = ','
-		else:
+	with open(group_infile) as infile:
+		dialect = csv.Sniffer().sniff(infile.readline(), delimiters=',\t')
+		infile.seek(0)
+		reader = csv.reader(infile, dialect)
+		header = next(reader)
+		if len(header) <= 1:
 			error_message = "Error: Only one tab-delimited or comma-delimited column detected in %s. Is this file either tab-delimited or comma-delimited?" % (group_infile)
 			sys.exit(error_message)
 
-	samples = set()
-	groups = defaultdict(set)
+		header = [i.replace('\ufeff', '').lower() for i in header]
 
-	with open(group_infile) as infile:
-		header = infile.readline().replace('\ufeff', '').rstrip().split(sep)
-
-		header_check = [i.lower() for i in header]
 		if 'sample_name' not in header:
 			sys.exit('Error: "sample_name" must be a column in %s\n%s' % (group_infile, '\n'.join(errors)))
+
+		if args.pca_color != '' and args.pca_color.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Color is not a column in %s" % (args.pca_color, group_infile))
+		if args.pca_shape != '' and args.pca_shape.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Shape is not a column in %s" % (args.pca_shape, group_infile))
+		if args.pca_fill != '' and args.pca_fill.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Fill is not a column in %s" % (args.pca_fill, group_infile))
+		if args.pca_transparency != '' and args.pca_transparency.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Transparency is not a column in %s" % (args.pca_transparency, group_infile))
+		if args.pca_label != '' and args.pca_label.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> PCA Plot Options -> Label is not a column in %s" % (args.pca_label, group_infile))
+		if args.include_batch_correction == 'TRUE' and args.batch_correction_column != '' and args.batch_correction_column.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> Batch Correction Options -> Correction column is not a column in %s" % (args.batch_correction_column, group_infile))
+		if args.include_batch_correction == 'TRUE' and args.batch_correction_group_column != '' and args.batch_correction_group_column.lower() not in header:
+			errors.append("\tError: %s from DESeq2 Settings -> Batch Correction Options -> Biological variation column is not a column in %s" % (args.batch_correction_group_column, group_infile))
+
+		samples = set()
+		groups = defaultdict(set)
 
 		column_key = {}
 		for i, column in enumerate(header):
 			column_key[i] = column
 		num_columns = len(header)
 
-		for line in infile:
-			cur = line.rstrip('\n').split(sep)
-			samples.add(cur[0])
-			for i, column in enumerate(cur):
+		for line in reader:
+			samples.add(line[0])
+			for i, column in enumerate(line):
 				groups[column_key[i]].add(column)
 
 	return samples, groups
@@ -178,15 +185,19 @@ def check_group_file(group_infile, errors):
 def check_comparison_file(comparison_infile, errors):
 
 	comparisons = []
-	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip().split('\t')
-	if len(header) > 1:
-		sep = '\t'
-	else:
-		sep = ','
-
+	
 	with open(comparison_infile) as infile:
-		header = infile.readline().replace('\ufeff', '').rstrip().split(sep)
-		header = [i.lower() for i in header]
+		dialect = csv.Sniffer().sniff(infile.readline(), delimiters=',\t')
+		infile.seek(0)
+		reader = csv.reader(infile, dialect)
+		header = next(reader)
+		
+		if len(header) <= 1:
+			error_message = "Error: Only one tab-delimited or comma-delimited column detected in %s. Is this file either tab-delimited or comma-delimited?" % (comparison_infile)
+			sys.exit(error_message)
+
+		header = [i.replace('\ufeff', '').lower() for i in header]
+
 		problem = False
 
 		if 'controls' in header:
@@ -210,25 +221,38 @@ def check_comparison_file(comparison_infile, errors):
 		if problem:
 			sys.exit('\n'.join(errors))
 
-		if 'grouping_column' in header:
-			grouping_column = header.index('grouping_column')
+		if 'design' in header:
+			design_column = header.index('design')
 
-		for line in infile:
-			cur = line.rstrip('\n').split(sep)
+		names = set()
 
-			if len(cur) == 3:
-				comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], 'group'))
-			elif len(cur) == 4:
+		for line in reader:
 
-				if 'grouping_column' not in header:
-					sys.exit('\tError: When using four column approach, "grouping_column" must exist in %s' % (comparison_infile))
+			if len(line) == 3:
+				comparisons.append((line[treats_column], line[controls_column], line[names_column], 'group', None))
 
-				if cur[grouping_column] == '':
-					comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], 'group'))
+				if line[names_column] in names:
+					sys.exit('\tError: Names column must have unique entries. %s exists twice.' % (line[names_column]))
+				names.add(line[names_column])
+
+			elif len(line) == 4:
+
+				if 'design' not in header:
+					sys.exit('\tError: When using four column approach, "design" must exist in %s' % (comparison_infile))
+
+				if line[design_column] == '':
+					comparisons.append((line[treats_column], line[controls_column], line[names_column], 'group', None))
 				else:
-					comparisons.append((cur[treats_column], cur[controls_column], cur[names_column], cur[grouping_column]))
+					grouping_column = line[design_column].replace('~', '').split('+')[-1].strip()
+					design = '+'.join([i.strip() for i in line[design_column].replace('~', '').split('+')])
+					comparisons.append((line[treats_column], line[controls_column], line[names_column], grouping_column, design))
+				
+				if line[names_column] in names:
+					sys.exit('\tError: Names column must have unique entries. %s exists twice.' % (line[names_column]))
+				names.add(line[names_column])
+
 			else:
-				error_message = '\tError: Incorrect number of columns in comparison file. 3 or 4 required. %d columns in this line: \n\t\t%s' % (len(cur), line)
+				error_message = '\tError: Incorrect number of columns in comparison file. 3 or 4 required. %d columns in this line: \n\t\t%s' % (len(line), '\n'.join(line))
 				sys.exit(error_message)
 	
 	return(comparisons)
@@ -237,72 +261,67 @@ def read_comparisons(comparison_infile):
 
 	comparisons = []
 
-	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip('\n').split('\t')
-	if len(header) > 1:
-		sep = '\t'
-	else:
-		sep = ','
-
-	header = open(comparison_infile).readline().replace('\ufeff', '').rstrip().split(sep)
-	header = [i.lower() for i in header]
-
-	control_column = header.index('controls')
-	treats_column = header.index('treats')
-	names_column = header.index('names')
-
 	with open(comparison_infile) as infile:
-		infile.readline()
-		for line in infile:
-			cur = line.rstrip('\n').split(sep)
+		dialect = csv.Sniffer().sniff(infile.readline(), delimiters=',\t')
+		infile.seek(0)
+		reader = csv.reader(infile, dialect)
+		header = next(reader)
+		
+		header = [i.replace('\ufeff', '').lower() for i in header]
 
-			if len(cur) == 3:
-				comparisons.append((cur[treats_column], cur[control_column], cur[names_column], 'group'))
+		control_column = header.index('controls')
+		treats_column = header.index('treats')
+		names_column = header.index('names')
+
+		for line in reader:
+
+			if len(line) == 3:
+				comparisons.append((line[treats_column], line[control_column], line[names_column], 'group', None))
 			else:
-				grouping_column = header.index('grouping_column')
-				if cur[grouping_column] == '':
-					comparisons.append((cur[treats_column], cur[control_column], cur[names_column], 'group'))
+				design_column = header.index('design')
+				if line[design_column] == '':
+					comparisons.append((line[treats_column], line[control_column], line[names_column], 'group', None))
 				else:
-					comparisons.append((cur[treats_column], cur[control_column], cur[names_column], cur[grouping_column]))
-	
-	return comparisons
+					grouping_column = line[design_column].replace('~', '').split('+')[-1].strip()
+					design = '+'.join([i.strip() for i in line[design_column].replace('~', '').split('+')])
+					comparisons.append((line[treats_column], line[control_column], line[names_column], grouping_column, design))
+		
+		return comparisons
 
-def read_groups(metadata_infile, column):
+def read_groups(group_infile, column):
 
 	groups = defaultdict(list)
 
-	header = open(metadata_infile).readline().replace('\ufeff', '').rstrip('\n').split('\t')
-	if len(header) > 1:
-		sep = '\t'
-	else:
-		sep = ','
+	with open(group_infile) as infile:
+		dialect = csv.Sniffer().sniff(infile.readline(), delimiters=',\t')
+		infile.seek(0)
+		reader = csv.reader(infile, dialect)
+		header = next(reader)
 
-	header = open(metadata_infile).readline().replace('\ufeff', '').rstrip('\n').split(sep)
-	header_check = [i.lower() for i in header]
-	sample_name_column = header_check.index('sample_name')
+		header = [i.replace('\ufeff', '').lower() for i in header]
 
-	if column in header:
-		index = header.index(column)
-	else:
-		index = 1
+		sample_name_column = header.index('sample_name')
 
-	with open(metadata_infile) as infile:
-		infile.readline()
-		for line in infile:
-			cur = line.rstrip('\n').split(sep)
-			groups[cur[index]].append(cur[sample_name_column])
+		if column.lower() in header:
+			index = header.index(column)
+		else:
+			index = 1
+
+		for line in reader:
+			groups[line[index]].append(line[sample_name_column])
 
 	return groups
 
 def process_comparison(parameters):
 
-	treatment, control, name, column, highlighted, args = parameters
+	treatment, control, name, column, local_design, highlighted, args = parameters
 
 	groups = read_groups(args.groups, column)
 
-	if args.design.replace('~', '') != column:
-		design = '~%s' % column
+	if local_design == None:
+		design = '+'.join([i.strip() for i in args.design.replace('~', '').split('+')])
 	else:
-		design = args.design
+		design = local_design
 
 	build_report(groups, design, treatment, control, name, column, highlighted, args, '')
 	
@@ -522,7 +541,7 @@ def print_functions():
 	
 	add_alias = function(df, add_alias=TRUE, fromType='ENSEMBL', toType='SYMBOL', org='org.Hs.eg.db') {
 	  if (add_alias) {
-	    mapped_names <- data.frame(bitr(df$feature, fromType=fromType, toType=toType, OrgDb='org.Hs.eg.db'))
+	    mapped_names <- data.frame(bitr(df$feature, fromType=fromType, toType=toType, OrgDb=org))
 	  
 	    unique_from = mapped_names %>% 
 	                  group_by(!!sym(fromType)) %>% 
@@ -563,7 +582,7 @@ def print_functions():
 	}
 	
 	post_processing = function(deseq_res, padj_significance_cutoff, fc_significance_cutoff, num_labeled, highlighted, add_alias=TRUE, fromType='ENSEMBL', toType='SYMBOL', org='org.Hs.eg.db', apply_shrinkage=FALSE) {
-	  post = add_alias(deseq_res, add_alias=add_alias, fromType=fromType, toType=toType, org='org.Hs.eg.db')
+	  post = add_alias(deseq_res, add_alias=add_alias, fromType=fromType, toType=toType, org=org)
 	  post = add_highlights(post, highlighted)
 	  post = call_significance(post, padj_significance_cutoff, fc_significance_cutoff, padj_floor, fc_ceiling, num_labeled, apply_shrinkage)
 	  return(post)
@@ -936,10 +955,20 @@ def choose_modules(args):
 	include_ma_highlighted = {}
 	```'''.format(args.include_distribution, args.include_all2all, args.include_pca, args.include_batch_correction, args.include_DESeq2, args.apply_shrinkage, args.convert_names, args.include_ma, args.include_volcano, args.include_heatmap, args.include_volcano_highlighted, args.include_ma_highlighted)))
 
+def chunk_list(lst, chunk_size):
+
+	"""Splits a list into chunks of size chunk_size."""
+	return [lst[i:i + chunk_size] for i in range(0, len(lst), chunk_size)]
+
 def read_counts(groups, treatment, control, args, excluded_events):
 
-	treatments = ', '.join(["'%s'" % sample for sample in groups[treatment]])
-	controls = ', '.join(["'%s'" % sample for sample in groups[control]])
+	# Split treatments and controls into chunks of 10 entries
+	treatment_chunks = chunk_list(["'%s'" % sample for sample in groups[treatment]], 10)
+	control_chunks = chunk_list(["'%s'" % sample for sample in groups[control]], 10)
+
+	# Join the chunks with line breaks after every 10 entries
+	treatments = ',\n\t'.join([', '.join(chunk) for chunk in treatment_chunks])
+	controls = ',\n\t'.join([', '.join(chunk) for chunk in control_chunks])
 
 	return(dedent(
 	'''
@@ -972,7 +1001,7 @@ def filter_counts(args):
 
 	return(dedent(
 	'''
-	```{{r, filter, echo=FALSE}}
+	```{{r, filter, echo=FALSE, results='asis'}}
 	filter_type = '{}'
 
 	all_counts_filtered = filter_counts(all_counts, min_counts_per_event, min_samples_per_event)
@@ -981,6 +1010,11 @@ def filter_counts(args):
 	  selected_counts_filtered = filter_counts(selected_counts, min_counts_per_event, min_samples_per_event) %>% as.matrix()
 	}} else {{
 	  selected_counts_filtered = as.data.frame(all_counts_filtered) %>% select(all_of(good_treatments), all_of(good_controls)) %>% as.matrix()
+	}}
+
+	if (nrow(all_counts_filtered) == 0 | nrow(selected_counts_filtered) == 0) {{
+	  cat("ERROR - There are no events that pass the filtration criteria.")
+	  knitr::knit_exit()
 	}}
 	```'''.format(args.filter_type)))
 
@@ -1078,11 +1112,12 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 	'''
 	```{{r, DESeq_info, eval=include_deseq2, echo=FALSE, results='asis'}}
 	cat('## DESeq Analysis {{ .tabset .tabset-pills }}\\n')
-	cat('The goal of Differential gene expression analysis is to find genes or transcripts whose difference in expression, when accounting for the variance within condition, is higher than expected by chance.')
+	cat('The goal of Differential gene expression analysis is to find genes or transcripts whose difference in expression, when accounting for the variance within condition, is higher than expected by chance.\\n\\n')
+	cat('Design Formula: ~{}')
 	```
 
 	```{{r, run_DESeq, eval=include_deseq2, include=include_deseq2, warning=FALSE, message=FALSE}}
-	design = {}
+	design = ~{}
 	fitType = "{}"
 	padj_significance_cutoff = {}
 	fc_significance_cutoff = {}
@@ -1135,7 +1170,7 @@ def run_deseq(treatment, control, highlighted, args, name, design, column):
 	}}
 
 	deseq_results_table(post_res, apply_shrinkage, feature_type, '{}')
-	```'''.format(design, args.fitType, args.padj_significance_cutoff, args.fc_significance_cutoff, args.padj_floor, args.fc_ceiling, args.num_labeled, args.input_mode, treatment, control, highlighted, column, column, args.use_bc_in_DE, column, column, column, args.shrinkage_type, column, args.convert_names, args.count_file_names, args.converted_names, args.org, args.input_prefix, args.counts, name)))
+	```'''.format(design,design, args.fitType, args.padj_significance_cutoff, args.fc_significance_cutoff, args.padj_floor, args.fc_ceiling, args.num_labeled, args.input_mode, treatment, control, highlighted, column, column, args.use_bc_in_DE, column, column, column, args.shrinkage_type, column, args.convert_names, args.count_file_names, args.converted_names, args.org, args.input_prefix, args.counts, name)))
 
 def ma_plot():
 	return(dedent(
@@ -1262,105 +1297,11 @@ def session_info():
 	return(dedent(
 	'''
 	```{r, session_info, echo=FALSE, results='asis'}
-	cat('## Session Info\\n')
+	cat('## Session Info {.tabset .tabset-pills} \\n')
+	cat('### Hide\\n')
+	cat('### Show\\n')
 	sessionInfo()
 	```'''))
-
-def normalization_report(args):
-	output = []
-	output.append(print_header("Normalization Report"))
-	output.append(build_normalization_report(args))
-	write_output("Normalization_Report", output)
-	run_markdown("Normalization_Report")
-
-def build_normalization_report(args):
-
-	return(dedent(
-	'''
-	```{{r, report, echo=FALSE}}
-	library(dplyr)
-	library(tidyr)
-	library(DESeq2)
-	
-	read_metadata = function(metadata_file) {{
-	  metadata = read.delim(metadata_file, header=TRUE)
-	  if (length(metadata) < 2) {{
-	    metadata = read.delim(metadata_file, sep=',', header=TRUE)
-	  }}
-	  return(metadata)
-	}}
-	
-	read_counts = function(count_file, samples, excluded_events) {{
-	
-	  counts = read.delim(count_file, check.names=FALSE)
-	  if (length(counts) < 2) {{
-	    counts = read.delim(count_file, check.names=FALSE, sep=',')
-	  }}
-	
-	  counts = counts %>%
-	           select(feature=1, all_of(samples)) %>%
-	           filter(!(feature %in% excluded_events)) %>%
-	           tibble::column_to_rownames('feature')
-	  counts = as.matrix(counts)
-	  mode(counts) = 'integer'
-	  return(counts)
-	}}
-	
-	check_samples = function(all_counts, total_count_min) {{
-	  bad_samples = (data.frame(Counts=colSums(all_counts)) %>% tibble::rownames_to_column('Sample') %>% filter(Counts < total_count_min))$Sample
-	  return(bad_samples)
-	}}
-	
-	sample_filter = function(all_counts, bad_samples) {{
-	  x = as.data.frame(all_counts) %>% select(-all_of(bad_samples))
-	  return(as.matrix(x))
-	}}
-	
-	filter_counts = function(input, min_counts_per_event, min_samples_per_event) {{
-	  keep = rowSums(input >= min_counts_per_event) >= min_samples_per_event
-	  return(input[keep,])
-	}}
-	
-	run_pca = function(input, retx=TRUE, center=TRUE, scale=TRUE, transformation='Default', write_transform=FALSE) {{
-	  if (transformation == 'None') {{
-	    keep = subset(input, apply(input, 1, var, na.rm = TRUE) >  0)
-	    return(prcomp(t(keep), retx = retx, center = center, scale. = scale))
-	  }} else if (transformation == 'vst' | (transformation == 'Default' & ncol(input) > 50)) {{
-	    transformed = vst(input)
-	    if(write_transform) {{
-	      write.table(as.data.frame(transformed) %>% tibble::rownames_to_column("feature"), file='outputs/transformed_counts_vst.tsv', quote=FALSE, sep='	', row.names=FALSE)
-	    }}
-	    return(prcomp(t(transformed), retx = retx, center = center, scale. = FALSE))
-	  }} else {{
-	    transformed = rlog(input)
-	    if(write_transform) {{
-	      write.table(as.data.frame(transformed) %>% tibble::rownames_to_column("feature"), file='outputs/transformed_counts_rlog.tsv', quote=FALSE, sep='	', row.names=FALSE)
-	    }}
-	    return(prcomp(t(transformed), retx = retx, center = center, scale. = FALSE))
-	  }}
-	}}
-	
-	excluded_events = c({})
-	all_metadata = read_metadata("{}{}")
-	all_counts = read_counts("{}{}", all_metadata$sample_name, excluded_events)
-
-	min_counts_per_sample = {}
-	min_counts_per_event = {}
-	min_samples_per_event = {}
-	
-	transformation = '{}'
-	
-	bad_samples = check_samples(all_counts, min_counts_per_sample)
-	all_counts = sample_filter(all_counts, bad_samples)
-	all_counts_filtered = filter_counts(all_counts, min_counts_per_event, min_samples_per_event)
-	
-	pca = run_pca(all_counts_filtered, transformation = transformation, write_transform=TRUE)
-	norm_dds = DESeqDataSetFromMatrix(countData = all_counts_filtered, colData = all_metadata, design = ~group)	
-	norm = assay(normTransform(norm_dds))
-	write.table(as.data.frame(norm) %>% tibble::rownames_to_column("feature"), file="outputs/normalized_feature_counts.tsv", sep='\\t', quote=FALSE, row.names = FALSE)
-	write.table(as.data.frame(t(scale(t(norm)))) %>% tibble::rownames_to_column("feature"), file="outputs/expression_z_scores.tsv", sep='\\t', quote=FALSE, row.names=FALSE)
-	sessionInfo()
-	```'''.format(','.join('"%s"' % (i) for i in args.excluded_events), args.input_prefix, args.groups, args.input_prefix, args.counts, args.min_counts_per_sample, args.min_counts_per_event, args.min_samples_per_event, args.transformation)))
 
 def write_output(name, output):
 

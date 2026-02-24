@@ -80,7 +80,6 @@ def print_libraries():
 	library(dplyr)
 	library(DT)
 	library(fgsea)
-	library(clusterProfiler)
 	library(ggplot2)
 	```'''))
 
@@ -95,14 +94,11 @@ def print_functions():
 	        mutate(Direction = case_when(NES < -NES_threshold & padj < padj_threshold ~ "Downregulated",
 	                                     NES >  NES_threshold & padj < padj_threshold ~ "Upregulated",
 	                                     TRUE ~ "No Change")) %>%
-	        mutate(LeadingEdge = '')
-	  
-	  for (i in 1:nrow(res)) {
-	    le = bitr(res[[i, 'leadingEdge']], fromType='ENTREZID', toType='SYMBOL', OrgDb=species)
-	    res[[i, 'LeadingEdge']] = paste0(le[['SYMBOL']], collapse=", ")
-	  }
-	    
-	  return(res %>% select(-leadingEdge))
+	        rowwise() %>% 
+	        mutate(leadingEdge = paste(leadingEdge, collapse=', ')) %>%
+	        ungroup()
+	
+	  return(res)
 	}
 	
 	write_results = function(df, name, prefix, postfix) {
@@ -110,7 +106,7 @@ def print_functions():
 	}
 	
 	results_table = function(res, name, prefix) {
-	  return(datatable(res %>% dplyr::select(-LeadingEdge),
+	  return(datatable(res %>% dplyr::select(-leadingEdge),
 	    rownames=FALSE,
 	    extensions = 'Buttons',
 	    options=list(
@@ -171,8 +167,7 @@ def read_data(infile):
 	
 	```{{r, prepareList, message=FALSE, include=FALSE}}
 	
-	mapped_names = data.frame(bitr(raw[[event_column]], fromType='SYMBOL', toType='ENTREZID', OrgDb=species))
-	df = raw %>% left_join(mapped_names, by=setNames("SYMBOL", event_column)) %>% filter(!is.na(ENTREZID)) %>% dplyr::select(ENTREZID, all_of(fold_change_column))
+	df = raw %>% dplyr::select(gene, all_of(fold_change_column))
 	geneList = df[,2]
 	names(geneList) = as.character(df[,1])
 	geneList = sort(geneList, decreasing = TRUE)
