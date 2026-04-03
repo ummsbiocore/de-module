@@ -46,7 +46,7 @@ output:
  val "_des"  ,emit:g_24_postfix10_g_33 
  path "DE_reports/outputs/*_all_deseq2_results.tsv"  ,emit:g_24_outputFile21_g_33 
 
-container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/viascientific/de_module:2.1.0" }"
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/ummsbiocore/de_module:2.1.0" }"
 stageOutMode 'copy'
 
 when:
@@ -231,7 +231,7 @@ output:
  path "GSEA_reports"  ,emit:g_33_outputFile01_g_37 
  path "GSEA"  ,emit:g_33_outputFile11 
 
-container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/gsea_module:2.0.0" : "quay.io/viascientific/gsea_module:2.0.0" }"
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/gsea_module:2.0.0" : "quay.io/ummsbiocore/gsea_module:2.0.0" }"
 
 
 // SET second output to "{GSEA,outputs}" when launched apps can reach parent directory
@@ -375,7 +375,7 @@ input:
 output:
  path "{*.Rmd,*.html,inputs,outputs,GSEA}"  ,emit:g_37_outputDir00 
 
-container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/viascientific/de_module:2.1.0" }"
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/ummsbiocore/de_module:2.1.0" }"
 
 script:
 """
@@ -409,7 +409,7 @@ output:
  val "_lv"  ,emit:g_42_postfix10_g_41 
  path "DE_reports/outputs/*_all_limmaVoom_results.tsv"  ,emit:g_42_outputFile21_g_41 
 
-container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:4.0" : "quay.io/viascientific/de_module:4.0" }"
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:4.0" : "quay.io/ummsbiocore/de_module:4.0" }"
 
 when:
 run_limmaVoom == 'yes'
@@ -597,7 +597,7 @@ output:
  path "GSEA_reports"  ,emit:g_41_outputFile01_g_39 
  path "GSEA"  ,emit:g_41_outputFile11 
 
-container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/gsea_module:2.0.0" : "quay.io/viascientific/gsea_module:2.0.0" }"
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/gsea_module:2.0.0" : "quay.io/ummsbiocore/gsea_module:2.0.0" }"
 
 
 // SET second output to "{GSEA,outputs}" when launched apps can reach parent directory
@@ -741,7 +741,7 @@ input:
 output:
  path "{*.Rmd,*.html,inputs,outputs,GSEA}"  ,emit:g_39_outputDir00 
 
-container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/viascientific/de_module:2.1.0" }"
+container "${ params.IMAGE_BASE ? "${params.IMAGE_BASE}/de_module:2.1.0" : "quay.io/ummsbiocore/de_module:2.1.0" }"
 
 script:
 """
